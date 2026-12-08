@@ -125,11 +125,7 @@ impl BrowserState {
         Ok(())
     }
 
-    pub fn navigate(
-        &mut self,
-        tab_id: Uuid,
-        url: String,
-    ) -> Result<(), BrowserCoreError> {
+    pub fn navigate(&mut self, tab_id: Uuid, url: String) -> Result<(), BrowserCoreError> {
         let tab = self
             .tabs
             .iter_mut()
@@ -147,9 +143,7 @@ impl BrowserState {
     }
 
     pub fn active_tab(&self) -> Result<&BrowserTab, BrowserCoreError> {
-        let active_id = self
-            .active_tab_id
-            .ok_or(BrowserCoreError::NoActiveTab)?;
+        let active_id = self.active_tab_id.ok_or(BrowserCoreError::NoActiveTab)?;
 
         self.tabs
             .iter()
