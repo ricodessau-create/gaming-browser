@@ -16,8 +16,14 @@ pub struct GameProfile {
 
 impl GameProfile {
     pub fn matches(&self, process: &GameProcess) -> bool {
-        let candidate = process.process_name.rsplit(|character| character == '\\' || character == '/').next().unwrap_or(&process.process_name);
-        self.executables.iter().any(|name| name.eq_ignore_ascii_case(candidate))
+        let candidate = process
+            .process_name
+            .rsplit(|character| character == '\\' || character == '/')
+            .next()
+            .unwrap_or(&process.process_name);
+        self.executables
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(candidate))
     }
 }
 
@@ -60,7 +66,10 @@ mod tests {
     #[test]
     fn detection_returns_no_match_for_unknown_process() {
         let state = detect_game(
-            &[GameProcess { process_name: "browser.exe".into(), process_id: 7 }],
+            &[GameProcess {
+                process_name: "browser.exe".into(),
+                process_id: 7,
+            }],
             &[],
         );
         assert_eq!(state, GameDetectionState::default());
