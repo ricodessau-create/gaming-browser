@@ -32,3 +32,4 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 tracing = "0.1"
 url = "2"
+cef = { version = "=158.1.0+158.0.7", features = ["build-util"] }
