@@ -17,6 +17,9 @@ pub struct LicenseStatus {
 
 impl Default for LicenseStatus {
     fn default() -> Self {
-        Self { state: LicenseState::NotConfigured, product_tier: None }
+        Self {
+            state: LicenseState::NotConfigured,
+            product_tier: None,
+        }
     }
 }
