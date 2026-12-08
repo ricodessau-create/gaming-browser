@@ -8,7 +8,10 @@ pub struct DownloadPolicy {
 
 impl Default for DownloadPolicy {
     fn default() -> Self {
-        Self { max_bytes_per_second: None, pause_during_gameplay: false }
+        Self {
+            max_bytes_per_second: None,
+            pause_during_gameplay: false,
+        }
     }
 }
 
@@ -28,7 +31,10 @@ mod tests {
 
     #[test]
     fn gameplay_pause_is_explicit_and_does_not_claim_to_shape_game_ping() {
-        let policy = DownloadPolicy { max_bytes_per_second: Some(2_000_000), pause_during_gameplay: true };
+        let policy = DownloadPolicy {
+            max_bytes_per_second: Some(2_000_000),
+            pause_during_gameplay: true,
+        };
         assert_eq!(policy.effective_limit(true), Some(0));
         assert_eq!(policy.effective_limit(false), Some(2_000_000));
     }
