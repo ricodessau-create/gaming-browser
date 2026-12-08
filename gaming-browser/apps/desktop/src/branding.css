@@ -1,0 +1,55 @@
+:root {
+  --purple: #168fff;
+  --blue: #39a9ff;
+  --cyan: #8cf6ff;
+}
+.browser-shell {
+  background: radial-gradient(ellipse at 58% 24%, rgba(12, 93, 171, .18), transparent 46%), #050b18;
+}
+.titlebar, .tabbar, .statusbar { background-color: #050b18; }
+.brand-symbol {
+  border-color: rgba(57, 169, 255, .72);
+  background: #06142b url("/branding/andromeda-symbol.svg") center / cover no-repeat;
+  box-shadow: 0 0 20px rgba(20, 145, 255, .24);
+}
+.brand-symbol span, .brand-orbit { display: none; }
+.brand-subtitle { color: #43baff; }
+.sidebar-item.selected {
+  background: linear-gradient(90deg, rgba(20, 143, 255, .22), rgba(50, 117, 222, .08));
+  color: #d7efff;
+  box-shadow: inset 2px 0 #28aaff;
+}
+.hero-glow {
+  background: radial-gradient(ellipse, rgba(20, 126, 220, .2), transparent 68%);
+}
+.hero-logo {
+  width: min(520px, 100%);
+  height: 128px;
+  justify-content: center;
+  margin-bottom: 20px;
+  background: url("/branding/andromeda-logo.svg") center / contain no-repeat;
+  filter: drop-shadow(0 8px 24px rgba(0, 112, 220, .18));
+}
+.hero-emblem, .hero-wordmark { display: none; }
+.hero-content h1 { text-shadow: 0 0 34px rgba(31, 142, 255, .14); }
+.hero-eyebrow { color: #6bcaff; }
+.hero-search {
+  border-color: rgba(51, 160, 255, .28);
+  box-shadow: 0 12px 45px rgba(0, 0, 0, .2), 0 0 25px rgba(18, 132, 255, .1);
+  color: #65caff;
+}
+.hero-search button { background: linear-gradient(110deg, #0879d8, #21b7e8); }
+.quick-links button:hover { border-color: rgba(57, 169, 255, .65); }
+.card-icon.purple { background: rgba(20, 143, 255, .15); color: #65caff; }
+.toggle.enabled { background: #087fd7; }
+.engine-notice { border-color: rgba(42, 153, 255, .22); background: rgba(12, 54, 100, .25); color: #8bcfff; }
+.engine-notice > svg, .engine-placeholder > svg { color: #46baff; }
+.page-area {
+  background:
+    linear-gradient(rgba(5, 11, 24, .82), rgba(5, 11, 24, .94)),
+    url("/branding/andromeda-background.svg") center / cover fixed,
+    #071126;
+}
+@media (max-width: 700px) {
+  .hero-logo { height: 96px; }
+}
