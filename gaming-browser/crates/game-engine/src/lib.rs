@@ -16,7 +16,7 @@ pub struct GameProfile {
 
 impl GameProfile {
     pub fn matches(&self, process: &GameProcess) -> bool {
-        let candidate = process.process_name.rsplit(['\\\\', '/']).next().unwrap_or(&process.process_name);
+        let candidate = process.process_name.rsplit(|character| character == '\\' || character == '/').next().unwrap_or(&process.process_name);
         self.executables.iter().any(|name| name.eq_ignore_ascii_case(candidate))
     }
 }
