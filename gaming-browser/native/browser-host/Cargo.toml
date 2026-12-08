@@ -1,0 +1,16 @@
+[package]
+name = "browser-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "andromeda-browser"
+path = "src/main.rs"
+
+[dependencies]
+browser-core = { path = "../../crates/browser-core" }
+ipc-contract = { path = "../../crates/ipc-contract" }
+resource-manager = { path = "../../crates/resource-manager" }
+game-engine = { path = "../../crates/game-engine" }
