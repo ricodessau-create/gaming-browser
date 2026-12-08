@@ -76,39 +76,82 @@ mod tests {
     use super::*;
 
     fn policy(profile: PerformanceProfile) -> ResourcePolicy {
-        ResourcePolicy { profile, game_mode_enabled: true, emergency_mode: false }
+        ResourcePolicy {
+            profile,
+            game_mode_enabled: true,
+            emergency_mode: false,
+        }
     }
 
     #[test]
     fn foreground_tab_is_never_suspended() {
-        let signals = TabSignals { is_foreground: true, ..Default::default() };
-        assert_eq!(decide_tab_action(signals, policy(PerformanceProfile::LowEnd)), TabAction::KeepActive);
+        let signals = TabSignals {
+            is_foreground: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            decide_tab_action(signals, policy(PerformanceProfile::LowEnd)),
+            TabAction::KeepActive
+        );
     }
 
     #[test]
     fn media_and_calls_are_protected_on_low_end_profile() {
         for signals in [
-            TabSignals { has_audio_output: true, ..Default::default() },
-            TabSignals { has_video_playback: true, ..Default::default() },
-            TabSignals { has_webrtc: true, ..Default::default() },
-            TabSignals { has_picture_in_picture: true, ..Default::default() },
+            TabSignals {
+                has_audio_output: true,
+                ..Default::default()
+            },
+            TabSignals {
+                has_video_playback: true,
+                ..Default::default()
+            },
+            TabSignals {
+                has_webrtc: true,
+                ..Default::default()
+            },
+            TabSignals {
+                has_picture_in_picture: true,
+                ..Default::default()
+            },
         ] {
-            assert_eq!(decide_tab_action(signals, policy(PerformanceProfile::LowEnd)), TabAction::ProtectMedia);
+            assert_eq!(
+                decide_tab_action(signals, policy(PerformanceProfile::LowEnd)),
+                TabAction::ProtectMedia
+            );
         }
     }
 
     #[test]
     fn profiles_apply_increasingly_aggressive_background_actions() {
         let signals = TabSignals::default();
-        assert_eq!(decide_tab_action(signals, policy(PerformanceProfile::HighEnd)), TabAction::ThrottleBackground);
-        assert_eq!(decide_tab_action(signals, policy(PerformanceProfile::Balanced)), TabAction::SuspendBackground);
-        assert_eq!(decide_tab_action(signals, policy(PerformanceProfile::LowEnd)), TabAction::DiscardBackground);
+        assert_eq!(
+            decide_tab_action(signals, policy(PerformanceProfile::HighEnd)),
+            TabAction::ThrottleBackground
+        );
+        assert_eq!(
+            decide_tab_action(signals, policy(PerformanceProfile::Balanced)),
+            TabAction::SuspendBackground
+        );
+        assert_eq!(
+            decide_tab_action(signals, policy(PerformanceProfile::LowEnd)),
+            TabAction::DiscardBackground
+        );
     }
 
     #[test]
     fn emergency_mode_does_not_override_media_protection() {
-        let signals = TabSignals { has_audio_output: true, ..Default::default() };
-        let emergency = ResourcePolicy { emergency_mode: true, ..policy(PerformanceProfile::LowEnd) };
-        assert_eq!(decide_tab_action(signals, emergency), TabAction::ProtectMedia);
+        let signals = TabSignals {
+            has_audio_output: true,
+            ..Default::default()
+        };
+        let emergency = ResourcePolicy {
+            emergency_mode: true,
+            ..policy(PerformanceProfile::LowEnd)
+        };
+        assert_eq!(
+            decide_tab_action(signals, emergency),
+            TabAction::ProtectMedia
+        );
     }
 }
