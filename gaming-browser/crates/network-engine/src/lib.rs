@@ -1,19 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DownloadPolicy {
     pub max_bytes_per_second: Option<u64>,
     pub pause_during_gameplay: bool,
 }
 
-impl Default for DownloadPolicy {
-    fn default() -> Self {
-        Self {
-            max_bytes_per_second: None,
-            pause_during_gameplay: false,
-        }
-    }
-}
 
 impl DownloadPolicy {
     pub fn effective_limit(self, game_mode_enabled: bool) -> Option<u64> {
