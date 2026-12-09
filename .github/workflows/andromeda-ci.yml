@@ -34,6 +34,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gaming-browser -> gaming-browser/target
       - name: Format
         run: cargo fmt --all -- --check
       - name: Test
