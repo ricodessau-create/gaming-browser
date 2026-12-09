@@ -64,6 +64,38 @@ mod tests {
     }
 
     #[test]
+    fn matches_executable_from_windows_and_unix_paths() {
+        let profile = GameProfile {
+            id: "sample".into(),
+            display_name: "Sample Game".into(),
+            executables: vec!["game.exe".into()],
+        };
+
+        for process_name in [r"C:\\Games\\game.exe", "/opt/games/game.exe"] {
+            let process = GameProcess {
+                process_name: process_name.into(),
+                process_id: 99,
+            };
+            assert!(profile.matches(&process), "failed to match {process_name}");
+        }
+    }
+
+    #[test]
+    fn does_not_match_a_similar_but_different_executable() {
+        let profile = GameProfile {
+            id: "sample".into(),
+            display_name: "Sample Game".into(),
+            executables: vec!["game.exe".into()],
+        };
+        let process = GameProcess {
+            process_name: r"C:\\Games\\not-game.exe".into(),
+            process_id: 100,
+        };
+
+        assert!(!profile.matches(&process));
+    }
+
+    #[test]
     fn detection_returns_no_match_for_unknown_process() {
         let state = detect_game(
             &[GameProcess {
