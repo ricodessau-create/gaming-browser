@@ -18,7 +18,7 @@ impl GameProfile {
     pub fn matches(&self, process: &GameProcess) -> bool {
         let candidate = process
             .process_name
-            .rsplit(|character| character == '\\' || character == '/')
+            .rsplit(['\\', '/'])
             .next()
             .unwrap_or(&process.process_name);
         self.executables
