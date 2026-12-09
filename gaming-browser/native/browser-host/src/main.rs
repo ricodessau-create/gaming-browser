@@ -79,7 +79,7 @@ fn main() {
     };
 
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
-    let process_exit_code = execute_process(Some(&main_args), None, std::ptr::null_mut());
+    let process_exit_code = execute_process(Some(main_args), None, std::ptr::null_mut());
     if process_exit_code >= 0 {
         std::process::exit(process_exit_code);
     }
@@ -92,7 +92,7 @@ fn main() {
     };
 
     if initialize(
-        Some(&main_args),
+        Some(main_args),
         Some(&settings),
         Some(&mut app),
         std::ptr::null_mut(),
