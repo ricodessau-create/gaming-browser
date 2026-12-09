@@ -6,7 +6,6 @@ pub struct DownloadPolicy {
     pub pause_during_gameplay: bool,
 }
 
-
 impl DownloadPolicy {
     pub fn effective_limit(self, game_mode_enabled: bool) -> Option<u64> {
         if game_mode_enabled && self.pause_during_gameplay {
