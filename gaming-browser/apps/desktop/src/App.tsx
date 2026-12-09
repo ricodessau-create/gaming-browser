@@ -26,13 +26,17 @@ type BrowserTab = {
   id: number;
   title: string;
   address: string;
+  history: string[];
+  historyIndex: number;
 };
 
 const initialTabs: BrowserTab[] = [
   {
     id: 1,
     title: "Startseite",
-    address: "andromeda://start"
+    address: "andromeda://start",
+    history: ["andromeda://start"],
+    historyIndex: 0
   }
 ];
 
@@ -76,11 +80,18 @@ export default function App() {
     const address = normalizeAddress(value);
 
     setTabs((current) =>
-      current.map((tab) =>
-        tab.id === activeTabId
-          ? { ...tab, address, title: getPageTitle(address) }
-          : tab
-      )
+      current.map((tab) => {
+        if (tab.id !== activeTabId) return tab;
+        const history = tab.history.slice(0, tab.historyIndex + 1);
+        history.push(address);
+        return {
+          ...tab,
+          address,
+          title: getPageTitle(address),
+          history,
+          historyIndex: history.length - 1
+        };
+      })
     );
 
     setAddressInput(address);
@@ -91,12 +102,28 @@ export default function App() {
     const newTab = {
       id,
       title: "Neuer Tab",
-      address: "andromeda://start"
+      address: "andromeda://start",
+      history: ["andromeda://start"],
+      historyIndex: 0
     };
 
     setTabs((current) => [...current, newTab]);
     setActiveTabId(id);
     setAddressInput("andromeda://start");
+  }
+
+  function moveInHistory(direction: -1 | 1) {
+    const nextIndex = activeTab.historyIndex + direction;
+    if (nextIndex < 0 || nextIndex >= activeTab.history.length) return;
+    const address = activeTab.history[nextIndex];
+    setTabs((current) =>
+      current.map((tab) =>
+        tab.id === activeTabId
+          ? { ...tab, address, title: getPageTitle(address), historyIndex: nextIndex }
+          : tab
+      )
+    );
+    setAddressInput(address);
   }
 
   function closeTab(id: number) {
@@ -188,10 +215,10 @@ export default function App() {
 
       <section className="navigation-bar">
         <div className="navigation-controls">
-          <button className="toolbar-button" aria-label="Zurück">
+          <button className="toolbar-button" aria-label="Zurück" disabled={activeTab.historyIndex === 0} onClick={() => moveInHistory(-1)}>
             <ArrowLeft size={17} />
           </button>
-          <button className="toolbar-button" aria-label="Vorwärts">
+          <button className="toolbar-button" aria-label="Vorwärts" disabled={activeTab.historyIndex >= activeTab.history.length - 1} onClick={() => moveInHistory(1)}>
             <ArrowRight size={17} />
           </button>
           <button
