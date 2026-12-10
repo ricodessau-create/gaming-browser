@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { send, subscribe } from "./ipc";
+import andromedaSymbol from "./assets/branding/andromeda-symbol.svg";
 import {
   Activity,
   ArrowLeft,
@@ -428,8 +429,7 @@ export default function App() {
       <header className="titlebar">
         <div className="brand-area">
           <div className="brand-symbol">
-            <span>A</span>
-            <div className="brand-orbit" />
+            <img src={andromedaSymbol} alt="Andromeda" />
           </div>
           <div className="brand-copy">
             <span className="brand-name">ANDROMEDA</span>
@@ -733,8 +733,7 @@ export default function App() {
 
                 <div className="hero-logo">
                   <div className="hero-emblem">
-                    <span>A</span>
-                    <div className="hero-orbit" />
+                    <img src={andromedaSymbol} alt="" />
                   </div>
                   <div className="hero-wordmark">
                     <span>ANDROMEDA</span>
