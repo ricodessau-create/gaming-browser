@@ -31,7 +31,7 @@
   border-bottom-color: rgba(20, 143, 255, .2);
 }
 .profile-button.selected {
-  background: linear-gradient(145deg, rgba(20, 143, 255, .18), rgba(255, 77, 141, .08));
+  background: linear-gradient(145deg, rgba(20, 143, 255, .18), rgba(57, 169, 255, .08));
   border-color: rgba(57, 169, 255, .6);
   box-shadow: 0 0 0 1px rgba(57, 169, 255, .35), 0 0 14px rgba(20, 143, 255, .15);
 }
