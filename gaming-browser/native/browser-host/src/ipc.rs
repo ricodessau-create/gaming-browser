@@ -13,7 +13,7 @@ use std::{
 use ipc_contract::{
     HostCommand, HostEvent, IPC_PROTOCOL_VERSION, IpcEnvelope, decode_command, encode_event,
 };
-use tungstenite::{Error as WsError, Message, WebSocketConfig, accept_with_config};
+use tungstenite::{Error as WsError, Message, accept_with_config, protocol::WebSocketConfig};
 use uuid::Uuid;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
