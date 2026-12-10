@@ -74,10 +74,6 @@ impl IpcServer {
         })
     }
 
-    pub fn emit(&self, event: HostEvent) {
-        let _ = self.events.send(event);
-    }
-
     pub fn event_sender(&self) -> Sender<HostEvent> {
         self.events.clone()
     }
