@@ -267,9 +267,24 @@ function createNativeTransport(endpoint: string, token: string): Transport {
   const pending: HostCommand[] = [];
   let socket: WebSocket | null = null;
   let authenticated = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function scheduleReconnect(): void {
+    authenticated = false;
+    if (reconnectTimer !== null) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, 1000);
+  }
 
   function connect(): void {
-    socket = new WebSocket(endpoint);
+    try {
+      socket = new WebSocket(endpoint);
+    } catch {
+      scheduleReconnect();
+      return;
+    }
     socket.addEventListener("open", () => {
       socket?.send(JSON.stringify({ type: "authenticate", token }));
     });
@@ -291,16 +306,17 @@ function createNativeTransport(endpoint: string, token: string): Transport {
       if (envelope.protocol_version !== IPC_PROTOCOL_VERSION || !envelope.payload || typeof envelope.payload.type !== "string") return;
       for (const handler of handlers) handler(envelope.payload);
     });
-    socket.addEventListener("close", () => { authenticated = false; });
-    socket.addEventListener("error", () => { authenticated = false; });
+    socket.addEventListener("close", scheduleReconnect);
+    socket.addEventListener("error", () => { socket?.close(); });
   }
 
-  try { connect(); } catch { /* The UI remains usable; commands queue until a connection is available. */ }
+  connect();
   return {
     send(command: HostCommand): void {
       if (authenticated && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ protocol_version: IPC_PROTOCOL_VERSION, request_id: crypto.randomUUID(), payload: command }));
       } else {
+        if (pending.length >= 64) pending.shift();
         pending.push(command);
       }
     },
