@@ -4,10 +4,10 @@
    toolbar popup, shields, and gaming sidebar. */
 
 :root {
-  --gaming-accent: #ff4d8d;
+  --gaming-accent: #168fff;
   --gaming-cyan: #45e1ff;
   --gaming-gold: #ffb84d;
-  --gaming-purple: #a85cf8;
+  --gaming-purple: #168fff;
   --danger: #ff5a5a;
   --success: #45d6a1;
 }
@@ -43,8 +43,8 @@
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 8px;
-  background: rgba(255, 77, 141, 0.15);
-  color: #ff8fb3;
+  background: rgba(22, 143, 255, 0.15);
+  color: #8ccfff;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -52,9 +52,9 @@
 
 .toolbar-button.active,
 .toolbar-button.game-mode-button.active {
-  background: rgba(255, 77, 141, 0.18);
+  background: rgba(22, 143, 255, 0.18);
   color: var(--gaming-accent);
-  box-shadow: inset 0 0 0 1px rgba(255, 77, 141, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(22, 143, 255, 0.4);
 }
 
 .toolbar-game-mode-wrapper {
@@ -203,7 +203,7 @@
   padding: 9px 18px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(110deg, #7548d9, #347fe8);
+  background: linear-gradient(110deg, #087fd7, #21b7e8);
   color: white;
   font-size: 12px;
   font-weight: 700;
@@ -290,15 +290,15 @@
   padding: 9px 12px;
   border: 0;
   border-radius: 8px;
-  background: rgba(168, 85, 247, 0.16);
-  color: #d9b8ff;
+  background: rgba(20, 143, 255, 0.16);
+  color: #b8ddff;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .popup-action:hover {
-  background: rgba(168, 85, 247, 0.26);
+  background: rgba(20, 143, 255, 0.26);
 }
 
 .popup-action.secondary {
@@ -377,8 +377,8 @@
 }
 
 .gaming-sidebar-panel.active {
-  border-color: rgba(255, 77, 141, 0.5);
-  background: rgba(255, 77, 141, 0.08);
+  border-color: rgba(22, 143, 255, 0.5);
+  background: rgba(22, 143, 255, 0.08);
   color: white;
   box-shadow: inset 2px 0 var(--gaming-accent);
 }
@@ -425,7 +425,7 @@
   justify-content: space-between;
   padding: 18px 20px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.08), transparent);
+  background: linear-gradient(180deg, rgba(20, 143, 255, 0.08), transparent);
 }
 
 .modal-header strong {
@@ -543,14 +543,14 @@
 }
 
 .profile-button:hover {
-  border-color: rgba(168, 85, 247, 0.45);
+  border-color: rgba(57, 169, 255, 0.45);
   background: #19213b;
 }
 
 .profile-button.selected {
-  border-color: rgba(168, 85, 247, 0.7);
-  background: rgba(168, 85, 247, 0.14);
-  box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.4);
+  border-color: rgba(57, 169, 255, 0.7);
+  background: rgba(20, 143, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(57, 169, 255, 0.4);
 }
 
 .profile-button strong {
@@ -596,7 +596,7 @@
   border-radius: 50%;
   background: white;
   border: 3px solid var(--gaming-accent);
-  box-shadow: 0 0 9px rgba(255, 77, 141, 0.4);
+  box-shadow: 0 0 9px rgba(22, 143, 255, 0.4);
   cursor: pointer;
 }
 
@@ -606,7 +606,7 @@
   border-radius: 50%;
   background: white;
   border: 3px solid var(--gaming-accent);
-  box-shadow: 0 0 9px rgba(255, 77, 141, 0.4);
+  box-shadow: 0 0 9px rgba(22, 143, 255, 0.4);
   cursor: pointer;
 }
 
@@ -784,7 +784,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: rgba(255, 77, 141, 0.04);
+  background: rgba(22, 143, 255, 0.04);
 }
 
 .hot-tab-item > svg {
@@ -811,8 +811,8 @@
 }
 
 .hot-tab-metric.cpu {
-  background: rgba(255, 77, 141, 0.18);
-  color: #ff8fb3;
+  background: rgba(22, 143, 255, 0.18);
+  color: #8ccfff;
 }
 
 .hot-tab-metric.ram {
@@ -861,8 +861,8 @@
 }
 
 .tab-list-item.active {
-  border-color: rgba(168, 85, 247, 0.3);
-  background: rgba(168, 85, 247, 0.06);
+  border-color: rgba(57, 169, 255, 0.3);
+  background: rgba(20, 143, 255, 0.06);
 }
 
 .tab-list-item.pinned {
@@ -930,7 +930,7 @@
 }
 
 .tab-list-action:hover {
-  background: rgba(168, 85, 247, 0.18);
+  background: rgba(20, 143, 255, 0.18);
   color: white;
 }
 
