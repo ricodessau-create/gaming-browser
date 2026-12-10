@@ -138,8 +138,7 @@ impl ResourceLimits {
 
     /// True only if the UI may render a "hard cap" badge for these limits.
     pub fn is_advertisable_hard_cap(self) -> bool {
-        self.enforced_by_os
-            && (self.cpu_core_limit.is_some() || self.ram_bytes_limit.is_some())
+        self.enforced_by_os && (self.cpu_core_limit.is_some() || self.ram_bytes_limit.is_some())
     }
 }
 
@@ -228,11 +227,7 @@ pub fn select_tabs_to_unload(
         .filter(|s| !protected_ids.contains(&s.tab_id))
         .collect();
     candidates.sort_by_key(|s| s.last_used_ticks);
-    candidates
-        .iter()
-        .take(budget)
-        .map(|s| s.tab_id)
-        .collect()
+    candidates.iter().take(budget).map(|s| s.tab_id).collect()
 }
 
 #[cfg(test)]
@@ -377,10 +372,22 @@ mod tests {
 
     #[test]
     fn memory_pressure_classification_thresholds() {
-        assert_eq!(MemoryPressure::classify(100, 200, 300), MemoryPressure::Nominal);
-        assert_eq!(MemoryPressure::classify(200, 200, 300), MemoryPressure::Moderate);
-        assert_eq!(MemoryPressure::classify(299, 200, 300), MemoryPressure::Moderate);
-        assert_eq!(MemoryPressure::classify(300, 200, 300), MemoryPressure::Critical);
+        assert_eq!(
+            MemoryPressure::classify(100, 200, 300),
+            MemoryPressure::Nominal
+        );
+        assert_eq!(
+            MemoryPressure::classify(200, 200, 300),
+            MemoryPressure::Moderate
+        );
+        assert_eq!(
+            MemoryPressure::classify(299, 200, 300),
+            MemoryPressure::Moderate
+        );
+        assert_eq!(
+            MemoryPressure::classify(300, 200, 300),
+            MemoryPressure::Critical
+        );
     }
 
     #[test]
@@ -408,10 +415,10 @@ mod tests {
     #[test]
     fn rank_hot_tabs_orders_by_combined_score_desc() {
         let snapshots = [
-            snap(1, 5, 1, 100),  // 50 + 100 = 150
-            snap(2, 30, 0, 90),  // 300 + 0 = 300
-            snap(3, 10, 2, 80),  // 100 + 200 = 300 (tie with #2)
-            snap(4, 1, 0, 70),   // 10 + 0 = 10
+            snap(1, 5, 1, 100), // 50 + 100 = 150
+            snap(2, 30, 0, 90), // 300 + 0 = 300
+            snap(3, 10, 2, 80), // 100 + 200 = 300 (tie with #2)
+            snap(4, 1, 0, 70),  // 10 + 0 = 10
         ];
         let ranked = rank_hot_tabs(&snapshots, &[]);
         let ids: Vec<Uuid> = ranked.iter().map(|s| s.tab_id).collect();

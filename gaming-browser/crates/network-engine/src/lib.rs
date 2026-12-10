@@ -76,7 +76,10 @@ impl NetworkProfile {
 
 /// Combine the user override with the profile default. A `Some` value in
 /// the override replaces the default; a `None` value keeps the default.
-pub fn effective_bandwidth(profile: NetworkProfile, user_override: BandwidthLimit) -> BandwidthLimit {
+pub fn effective_bandwidth(
+    profile: NetworkProfile,
+    user_override: BandwidthLimit,
+) -> BandwidthLimit {
     if user_override.bytes_per_second.is_some() {
         user_override
     } else {
@@ -192,7 +195,8 @@ mod tests {
         );
         assert_eq!(limit, BandwidthLimit::capped(500_000));
 
-        let limit = effective_bandwidth(NetworkProfile::GamingPriority, BandwidthLimit::unlimited());
+        let limit =
+            effective_bandwidth(NetworkProfile::GamingPriority, BandwidthLimit::unlimited());
         assert_eq!(limit, BandwidthLimit::capped(1_000_000));
     }
 
