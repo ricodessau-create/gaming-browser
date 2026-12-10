@@ -5,6 +5,10 @@
 
 use cef::*;
 
+mod ipc;
+
+static IPC_BOOTSTRAP: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
 #[cfg(not(debug_assertions))]
 compile_error!("Release builds are blocked until the Windows CEF sandbox bootstrap is integrated.");
 
@@ -40,13 +44,28 @@ wrap_browser_process_handler! {
             // development, not an unrelated example page. An explicit CEF
             // --url switch takes precedence; ANDROMEDA_UI_URL is useful for
             // packaged builds and automated smoke tests.
-            let requested_url = if !requested_url.is_empty() {
+            let mut requested_url = if !requested_url.is_empty() {
                 requested_url
             } else if let Ok(configured_url) = std::env::var("ANDROMEDA_UI_URL") {
                 configured_url
             } else {
                 "http://127.0.0.1:5173/".to_string()
             };
+            // Only attach the one-process IPC credential to the local UI.
+            // Never leak it to arbitrary websites passed through --url.
+            let is_local_ui = requested_url.starts_with("http://127.0.0.1")
+                || requested_url.starts_with("http://localhost")
+                || requested_url.starts_with("file://");
+            if is_local_ui {
+                if let Some((endpoint, token)) = IPC_BOOTSTRAP.get() {
+                    let separator = if requested_url.contains('?') { '&' } else { '?' };
+                    requested_url.push(separator);
+                    requested_url.push_str("andromeda_ipc=");
+                    requested_url.push_str(endpoint);
+                    requested_url.push_str("&andromeda_token=");
+                    requested_url.push_str(token);
+                }
+            }
             let url = CefString::from(requested_url.as_str());
 
             let window_info = WindowInfo {
@@ -90,6 +109,11 @@ fn main() {
         std::process::exit(process_exit_code);
     }
 
+    let ipc_server = ipc::IpcServer::start().expect("Could not start the local IPC server");
+    let _ = IPC_BOOTSTRAP.set((ipc_server.endpoint.clone(), ipc_server.token.clone()));
+    let ipc_state = ipc_server.state.clone();
+    let ipc_events = ipc_server.event_sender();
+
     let mut app = AndromedaApp::new();
     let settings = Settings {
         // Development-only mode. Release builds are compile-blocked until sandbox bootstrap exists.
@@ -115,6 +139,8 @@ fn main() {
     // the versioned UI IPC transport is not connected at this stage.
     let stop_detection = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let worker_stop = std::sync::Arc::clone(&stop_detection);
+    let detection_state = ipc_state.clone();
+    let detection_events = ipc_events.clone();
     let detection_worker = std::thread::Builder::new()
         .name("andromeda-game-detection".into())
         .spawn(move || {
@@ -130,6 +156,18 @@ fn main() {
                             eprintln!("[Andromeda] Previously detected game has exited")
                         }
                         None => {}
+                    }
+                    let _ = detection_events.send(ipc_contract::HostEvent::GameDetection {
+                        game_id: current_game.clone(),
+                    });
+                    if detection_state.auto_game_mode.load(std::sync::atomic::Ordering::Relaxed) {
+                        let enabled = current_game.is_some();
+                        detection_state.game_mode.store(enabled, std::sync::atomic::Ordering::Relaxed);
+                        if let Some(game_id) = current_game.as_ref() {
+                            let _ = detection_events.send(ipc_contract::HostEvent::AutoGameModeTriggered {
+                                game_id: game_id.clone(),
+                            });
+                        }
                     }
                     previous_game = current_game;
                 }
