@@ -2,18 +2,18 @@ use std::{
     io::ErrorKind,
     net::{TcpListener, TcpStream},
     sync::{
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
-        Arc,
     },
     thread,
     time::{Duration, Instant},
 };
 
 use ipc_contract::{
-    decode_command, encode_event, HostCommand, HostEvent, IpcEnvelope, IPC_PROTOCOL_VERSION,
+    HostCommand, HostEvent, IPC_PROTOCOL_VERSION, IpcEnvelope, decode_command, encode_event,
 };
-use tungstenite::{accept_with_config, Error as WsError, Message, WebSocketConfig};
+use tungstenite::{Error as WsError, Message, WebSocketConfig, accept_with_config};
 use uuid::Uuid;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
@@ -51,7 +51,9 @@ impl IpcServer {
                 loop {
                     match listener.accept() {
                         Ok((stream, _peer)) => {
-                            if let Err(error) = serve_client(stream, &worker_token, &receiver, &worker_state) {
+                            if let Err(error) =
+                                serve_client(stream, &worker_token, &receiver, &worker_state)
+                            {
                                 eprintln!("[Andromeda IPC] Client disconnected: {error}");
                             }
                         }
