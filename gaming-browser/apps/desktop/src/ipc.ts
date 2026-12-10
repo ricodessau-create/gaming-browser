@@ -259,11 +259,78 @@ function createMockTransport(): Transport {
   };
 }
 
+// --- Native WebSocket transport --------------------------------------------
+// The native host supplies a loopback-only endpoint and a one-process token
+// in the initial browser URL. No endpoint or token is accepted from storage.
+function createNativeTransport(endpoint: string, token: string): Transport {
+  const handlers = new Set<HostEventHandler>();
+  const pending: HostCommand[] = [];
+  let socket: WebSocket | null = null;
+  let authenticated = false;
+
+  function connect(): void {
+    socket = new WebSocket(endpoint);
+    socket.addEventListener("open", () => {
+      socket?.send(JSON.stringify({ type: "authenticate", token }));
+    });
+    socket.addEventListener("message", (message) => {
+      if (typeof message.data !== "string") return;
+      let parsed: unknown;
+      try { parsed = JSON.parse(message.data); } catch { return; }
+      if (!authenticated) {
+        if (typeof parsed === "object" && parsed !== null && "type" in parsed && parsed.type === "authenticated") {
+          authenticated = true;
+          while (pending.length > 0 && socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ protocol_version: IPC_PROTOCOL_VERSION, request_id: crypto.randomUUID(), payload: pending.shift() }));
+          }
+        }
+        return;
+      }
+      if (typeof parsed !== "object" || parsed === null || !("protocol_version" in parsed) || !("payload" in parsed)) return;
+      const envelope = parsed as { protocol_version: number; payload: HostEvent };
+      if (envelope.protocol_version !== IPC_PROTOCOL_VERSION || !envelope.payload || typeof envelope.payload.type !== "string") return;
+      for (const handler of handlers) handler(envelope.payload);
+    });
+    socket.addEventListener("close", () => { authenticated = false; });
+    socket.addEventListener("error", () => { authenticated = false; });
+  }
+
+  try { connect(); } catch { /* The UI remains usable; commands queue until a connection is available. */ }
+  return {
+    send(command: HostCommand): void {
+      if (authenticated && socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ protocol_version: IPC_PROTOCOL_VERSION, request_id: crypto.randomUUID(), payload: command }));
+      } else {
+        pending.push(command);
+      }
+    },
+    onEvent(handler: HostEventHandler): () => void {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    }
+  };
+}
+
 // --- Public API --------------------------------------------------------------
 
-const transport: Transport = createMockTransport();
+function createTransport(): Transport {
+  const params = new URLSearchParams(window.location.search);
+  const endpoint = params.get("andromeda_ipc");
+  const token = params.get("andromeda_token");
+  if (endpoint && token) {
+    try {
+      const url = new URL(endpoint);
+      if (url.protocol === "ws:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost")) {
+        return createNativeTransport(url.toString(), token);
+      }
+    } catch { /* Invalid native bootstrap data falls back to the local mock. */ }
+  }
+  return createMockTransport();
+}
 
-/** Push a command to the native host (or the mock bridge in dev mode). */
+const transport: Transport = createTransport();
+
+/** Push a command to the native host (or the mock bridge in development). */
 export function send(command: HostCommand): void {
   transport.send(command);
 }
