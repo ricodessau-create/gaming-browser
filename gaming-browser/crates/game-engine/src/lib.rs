@@ -45,6 +45,50 @@ pub fn detect_game(processes: &[GameProcess], profiles: &[GameProfile]) -> GameD
     GameDetectionState::default()
 }
 
+// === Live process scanning ====================================================
+//
+// `list_running_processes` reads the OS process table via `sysinfo` and
+// converts each entry into a `GameProcess`. The host calls this on every
+// detection cycle, then passes the result to `detect_game` together with
+// the configured `GameProfile` list.
+//
+// `sysinfo::System` is intentionally created fresh per call so the snapshot
+// is always current. For high-frequency polling the host should hold a
+// `System` across calls and call `refresh_processes` instead; this helper
+// is the simple "one-shot snapshot" path.
+
+pub fn list_running_processes() -> Vec<GameProcess> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    let mut system = sysinfo::System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::new().with_exe(UpdateKind::Always),
+    );
+    system
+        .processes()
+        .values()
+        .map(|process| {
+            let process_name = process
+                .exe()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| process.name().to_string_lossy().into_owned());
+            GameProcess {
+                process_name,
+                process_id: process.pid().as_u32(),
+            }
+        })
+        .collect()
+}
+
+/// Convenience: snapshot running processes and run game detection against
+/// the built-in `known_games()` catalog in one call.
+pub fn detect_known_game_running() -> GameDetectionState {
+    let processes = list_running_processes();
+    let profiles = known_games();
+    detect_game(&processes, &profiles)
+}
+
 // === Built-in catalog of well-known games =====================================
 //
 // Returns a curated catalog of well-known game executables used for automatic
@@ -284,5 +328,35 @@ mod tests {
         let decision = decide_auto_game_mode(&detection, &config);
         assert!(decision.enable_game_mode);
         assert_eq!(decision.matched_game_id.as_deref(), Some("valorant"));
+    }
+
+    // --- Live process scanning -----------------------------------------------
+
+    #[test]
+    fn list_running_processes_returns_non_empty_list_with_self() {
+        // The test runner process itself must appear in the process list.
+        let processes = list_running_processes();
+        assert!(!processes.is_empty(), "process list should not be empty");
+    }
+
+    #[test]
+    fn list_running_processes_includes_test_runner_pid() {
+        let my_pid = std::process::id();
+        let processes = list_running_processes();
+        let found = processes.iter().any(|p| p.process_id == my_pid);
+        assert!(
+            found,
+            "current process (pid {my_pid}) should appear in the snapshot: got {} processes",
+            processes.len()
+        );
+    }
+
+    #[test]
+    fn detect_known_game_running_does_not_panic_on_real_system() {
+        // On a clean CI machine no known game is running, so this returns
+        // the default (no-match) state. On a developer machine with a game
+        // open it would return that game. Either way it must not panic.
+        let state = detect_known_game_running();
+        let _ = state.matched_profile_id; // just touch the field
     }
 }
