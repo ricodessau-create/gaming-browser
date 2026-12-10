@@ -382,6 +382,20 @@ mod tests {
     }
 
     #[test]
+    fn persistent_scanner_can_refresh_repeatedly_and_keeps_current_process_visible() {
+        let my_pid = std::process::id();
+        let mut scanner = GameProcessScanner::new();
+
+        for _ in 0..2 {
+            let processes = scanner.scan();
+            assert!(
+                processes.iter().any(|process| process.process_id == my_pid),
+                "current process should remain visible after repeated refreshes"
+            );
+        }
+    }
+
+    #[test]
     fn detect_known_game_running_does_not_panic_on_real_system() {
         // On a clean CI machine no known game is running, so this returns
         // the default (no-match) state. On a developer machine with a game
