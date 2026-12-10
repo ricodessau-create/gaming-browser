@@ -129,11 +129,22 @@ pub enum HostCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum HostEvent {
-    ResourceSnapshot { snapshot: ResourceSnapshot },
-    GameDetection { game_id: Option<String> },
-    TabUnloaded { tab_id: Uuid },
-    ShieldSettingsChanged { tab_id: Uuid, settings: ShieldSettings },
-    AutoGameModeTriggered { game_id: String },
+    ResourceSnapshot {
+        snapshot: ResourceSnapshot,
+    },
+    GameDetection {
+        game_id: Option<String>,
+    },
+    TabUnloaded {
+        tab_id: Uuid,
+    },
+    ShieldSettingsChanged {
+        tab_id: Uuid,
+        settings: ShieldSettings,
+    },
+    AutoGameModeTriggered {
+        game_id: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

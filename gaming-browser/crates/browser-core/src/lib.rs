@@ -498,9 +498,16 @@ mod tests {
         // The first tab keeps its full shield protection.
         assert_eq!(state.tabs[0].shield_settings, ShieldSettings::full());
 
-        state.set_shield_settings(second_id, ShieldSettings::disabled()).unwrap();
+        state
+            .set_shield_settings(second_id, ShieldSettings::disabled())
+            .unwrap();
         assert_eq!(
-            state.tabs.iter().find(|t| t.id == second_id).unwrap().shield_settings,
+            state
+                .tabs
+                .iter()
+                .find(|t| t.id == second_id)
+                .unwrap()
+                .shield_settings,
             ShieldSettings::disabled()
         );
         // The first tab is unaffected.
