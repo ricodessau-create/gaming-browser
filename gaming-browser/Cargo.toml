@@ -38,3 +38,4 @@ sysinfo = "0.32"
 # starts consuming them; listing a path dep here that no member uses triggers
 # an "unused workspace dependency" warning under `-D warnings`.
 resource-manager = { path = "crates/resource-manager" }
+game-engine = { path = "crates/game-engine" }
