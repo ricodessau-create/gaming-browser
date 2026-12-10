@@ -169,13 +169,20 @@ fn main() {
                     let _ = detection_events.send(ipc_contract::HostEvent::GameDetection {
                         game_id: current_game.clone(),
                     });
-                    if detection_state.auto_game_mode.load(std::sync::atomic::Ordering::Relaxed) {
+                    if detection_state
+                        .auto_game_mode
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                    {
                         let enabled = current_game.is_some();
-                        detection_state.game_mode.store(enabled, std::sync::atomic::Ordering::Relaxed);
+                        detection_state
+                            .game_mode
+                            .store(enabled, std::sync::atomic::Ordering::Relaxed);
                         if let Some(game_id) = current_game.as_ref() {
-                            let _ = detection_events.send(ipc_contract::HostEvent::AutoGameModeTriggered {
-                                game_id: game_id.clone(),
-                            });
+                            let _ = detection_events.send(
+                                ipc_contract::HostEvent::AutoGameModeTriggered {
+                                    game_id: game_id.clone(),
+                                },
+                            );
                         }
                     }
                     previous_game = current_game;
