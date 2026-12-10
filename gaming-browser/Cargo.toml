@@ -31,6 +31,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 cef = { version = "=158.1.0", features = ["build-util"] }
 sysinfo = "0.32"
+tungstenite = "0.26"
 
 # Internal workspace crates that are currently consumed by another member.
 # browser-core pulls in resource-manager so it can use the PerformanceProfile
@@ -39,3 +40,4 @@ sysinfo = "0.32"
 # an "unused workspace dependency" warning under `-D warnings`.
 resource-manager = { path = "crates/resource-manager" }
 game-engine = { path = "crates/game-engine" }
+ipc-contract = { path = "crates/ipc-contract" }
