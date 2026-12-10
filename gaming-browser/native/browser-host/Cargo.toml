@@ -12,3 +12,5 @@ path = "src/main.rs"
 [dependencies]
 cef.workspace = true
 game-engine.workspace = true
+ipc-contract.workspace = true
+tungstenite.workspace = true
