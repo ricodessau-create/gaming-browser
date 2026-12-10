@@ -43,6 +43,7 @@ impl IpcServer {
             auto_game_mode: Arc::new(AtomicBool::new(true)),
         };
         let worker_state = state.clone();
+        let worker_token = token.clone();
 
         thread::Builder::new()
             .name("andromeda-ipc-server".into())
@@ -50,7 +51,7 @@ impl IpcServer {
                 loop {
                     match listener.accept() {
                         Ok((stream, _peer)) => {
-                            if let Err(error) = serve_client(stream, &token, &receiver, &worker_state) {
+                            if let Err(error) = serve_client(stream, &worker_token, &receiver, &worker_state) {
                                 eprintln!("[Andromeda IPC] Client disconnected: {error}");
                             }
                         }
