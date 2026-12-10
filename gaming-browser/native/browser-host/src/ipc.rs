@@ -90,7 +90,7 @@ fn serve_client(
     state: &IpcState,
 ) -> Result<(), String> {
     stream
-        .set_read_timeout(Some(Duration::from_millis(75)))
+        .set_read_timeout(Some(Duration::from_secs(5)))
         .map_err(|error| error.to_string())?;
     let config = WebSocketConfig {
         max_message_size: Some(MAX_MESSAGE_BYTES),
@@ -98,6 +98,10 @@ fn serve_client(
         ..Default::default()
     };
     let mut socket = accept_with_config(stream, Some(config)).map_err(|error| error.to_string())?;
+    socket
+        .get_mut()
+        .set_read_timeout(Some(Duration::from_millis(75)))
+        .map_err(|error| error.to_string())?;
 
     let auth_deadline = Instant::now() + Duration::from_secs(5);
     loop {
