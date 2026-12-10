@@ -47,46 +47,76 @@ pub fn detect_game(processes: &[GameProcess], profiles: &[GameProfile]) -> GameD
 
 // === Live process scanning ====================================================
 //
-// `list_running_processes` reads the OS process table via `sysinfo` and
-// converts each entry into a `GameProcess`. The host calls this on every
-// detection cycle, then passes the result to `detect_game` together with
-// the configured `GameProfile` list.
-//
-// `sysinfo::System` is intentionally created fresh per call so the snapshot
-// is always current. For high-frequency polling the host should hold a
-// `System` across calls and call `refresh_processes` instead; this helper
-// is the simple "one-shot snapshot" path.
+// Keep one scanner alive for repeated polling. Recreating sysinfo::System on
+// every detection cycle discards its process cache and adds avoidable work.
+// The browser host should own this scanner on its background worker and call
+// scan() at a modest interval (for example, once every 2–3 seconds).
 
-pub fn list_running_processes() -> Vec<GameProcess> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
-    let mut system = sysinfo::System::new();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::new().with_exe(UpdateKind::Always),
-    );
-    system
-        .processes()
-        .values()
-        .map(|process| {
-            let process_name = process
-                .exe()
-                .map(|path| path.to_string_lossy().into_owned())
-                .unwrap_or_else(|| process.name().to_string_lossy().into_owned());
-            GameProcess {
-                process_name,
-                process_id: process.pid().as_u32(),
-            }
-        })
-        .collect()
+pub struct GameProcessScanner {
+    system: sysinfo::System,
 }
 
-/// Convenience: snapshot running processes and run game detection against
-/// the built-in `known_games()` catalog in one call.
+impl Default for GameProcessScanner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GameProcessScanner {
+    pub fn new() -> Self {
+        Self {
+            system: sysinfo::System::new(),
+        }
+    }
+
+    /// Refresh the OS process table and return a current, owned snapshot.
+    /// Dead processes are removed by sysinfo during the refresh.
+    pub fn scan(&mut self) -> Vec<GameProcess> {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::new().with_exe(UpdateKind::Always),
+        );
+
+        self.system
+            .processes()
+            .values()
+            .map(|process| {
+                let process_name = process
+                    .exe()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| process.name().to_string_lossy().into_owned());
+                GameProcess {
+                    process_name,
+                    process_id: process.pid().as_u32(),
+                }
+            })
+            .collect()
+    }
+
+    /// Scan the live process table and match it against a supplied catalog.
+    pub fn detect(&mut self, profiles: &[GameProfile]) -> GameDetectionState {
+        let processes = self.scan();
+        detect_game(&processes, profiles)
+    }
+
+    /// Scan against the built-in game catalog.
+    pub fn detect_known_game(&mut self) -> GameDetectionState {
+        self.detect(&known_games())
+    }
+}
+
+/// One-shot compatibility helper. Long-running hosts should prefer
+/// `GameProcessScanner` so process metadata can be reused between scans.
+pub fn list_running_processes() -> Vec<GameProcess> {
+    GameProcessScanner::new().scan()
+}
+
+/// Convenience one-shot detection against the built-in game catalog.
 pub fn detect_known_game_running() -> GameDetectionState {
-    let processes = list_running_processes();
-    let profiles = known_games();
-    detect_game(&processes, &profiles)
+    GameProcessScanner::new().detect_known_game()
 }
 
 // === Built-in catalog of well-known games =====================================
