@@ -36,10 +36,16 @@ wrap_browser_process_handler! {
                 &command_line.switch_value(Some(&CefString::from("url"))),
             )
             .to_string();
-            let requested_url = if requested_url.is_empty() {
-                "https://www.example.com/".to_string()
-            } else {
+            // The native shell should open the actual Andromeda UI during
+            // development, not an unrelated example page. An explicit CEF
+            // --url switch takes precedence; ANDROMEDA_UI_URL is useful for
+            // packaged builds and automated smoke tests.
+            let requested_url = if !requested_url.is_empty() {
                 requested_url
+            } else if let Ok(configured_url) = std::env::var("ANDROMEDA_UI_URL") {
+                configured_url
+            } else {
+                "http://127.0.0.1:5173/".to_string()
             };
             let url = CefString::from(requested_url.as_str());
 
