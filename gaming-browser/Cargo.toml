@@ -31,11 +31,9 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 cef = { version = "=158.1.0", features = ["build-util"] }
 
-# Internal workspace crates. Used by browser-core (and the future host) so
-# the gaming-aware BrowserState can carry typed policy enums without
-# duplicating them across crates.
+# Internal workspace crates that are currently consumed by another member.
+# browser-core pulls in resource-manager so it can use the PerformanceProfile
+# enum directly. Other internal crates will be added here as the native host
+# starts consuming them; listing a path dep here that no member uses triggers
+# an "unused workspace dependency" warning under `-D warnings`.
 resource-manager = { path = "crates/resource-manager" }
-network-engine = { path = "crates/network-engine" }
-game-engine = { path = "crates/game-engine" }
-ipc-contract = { path = "crates/ipc-contract" }
-browser-core = { path = "crates/browser-core" }

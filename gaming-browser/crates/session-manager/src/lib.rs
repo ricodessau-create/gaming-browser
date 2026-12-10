@@ -128,6 +128,6 @@ mod tests {
         let restored: BrowserSession = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(session, restored);
         assert_eq!(restored.gaming_sidebar_panels.len(), 1);
-        assert_eq!(restored.tabs[0].pinned, true);
+        assert!(restored.tabs[0].pinned);
     }
 }

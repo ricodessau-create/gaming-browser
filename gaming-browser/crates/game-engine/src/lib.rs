@@ -67,18 +67,12 @@ pub fn known_games() -> Vec<GameProfile> {
         GameProfile {
             id: "valorant".into(),
             display_name: "Valorant".into(),
-            executables: vec![
-                "valorant.exe".into(),
-                "VALORANT-Win64-Shipping.exe".into(),
-            ],
+            executables: vec!["valorant.exe".into(), "VALORANT-Win64-Shipping.exe".into()],
         },
         GameProfile {
             id: "league-of-legends".into(),
             display_name: "League of Legends".into(),
-            executables: vec![
-                "League of Legends.exe".into(),
-                "LeagueClient.exe".into(),
-            ],
+            executables: vec!["League of Legends.exe".into(), "LeagueClient.exe".into()],
         },
         GameProfile {
             id: "fortnite".into(),
@@ -124,15 +118,9 @@ pub fn known_games() -> Vec<GameProfile> {
 /// host applies Game Mode automatically whenever a known game is detected.
 /// The performance profile to use per game is configured elsewhere (in the
 /// browser-core GamingConfig) so this crate stays standalone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoGameModeConfig {
     pub enabled: bool,
-}
-
-impl Default for AutoGameModeConfig {
-    fn default() -> Self {
-        Self { enabled: false }
-    }
 }
 
 /// Decision returned to the host: should Game Mode be turned on, and which
@@ -258,7 +246,10 @@ mod tests {
             process_id: 99,
         }];
         let state = detect_game(&processes, &profiles);
-        assert_eq!(state.matched_profile_id.as_deref(), Some("counter-strike-2"));
+        assert_eq!(
+            state.matched_profile_id.as_deref(),
+            Some("counter-strike-2")
+        );
     }
 
     // --- Auto game-mode decision ----------------------------------------------
