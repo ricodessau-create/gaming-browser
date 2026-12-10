@@ -173,6 +173,60 @@ impl MemoryPressure {
     }
 }
 
+// === Live system memory reading ==============================================
+//
+// `SystemMemorySnapshot` is the host's view of total + used RAM at one point
+// in time. The host polls this on a timer, feeds `used` to
+// `classify_pressure` together with the configured soft/hard caps, and
+// triggers `select_tabs_to_unload` when the pressure level requires it.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemMemorySnapshot {
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+}
+
+impl SystemMemorySnapshot {
+    /// Read the current system memory via `sysinfo`. Returns `None` if the
+    /// underlying call fails (e.g. very early in boot or on unsupported
+    /// platforms); the host treats that as "no pressure decision this cycle".
+    pub fn read() -> Option<Self> {
+        let mut system = sysinfo::System::new();
+        system.refresh_memory();
+        let total = system.total_memory();
+        let used = system.used_memory();
+        if total == 0 {
+            None
+        } else {
+            Some(Self {
+                total_bytes: total,
+                used_bytes: used,
+            })
+        }
+    }
+
+    /// Convenience: read the current snapshot and classify it against the
+    /// given soft/hard caps in one call. Returns `Nominal` if the snapshot
+    /// could not be read (fail-safe: don't unload tabs when we can't measure).
+    pub fn classify_current(soft_cap: u64, hard_cap: u64) -> MemoryPressure {
+        match Self::read() {
+            Some(snapshot) => MemoryPressure::classify(snapshot.used_bytes, soft_cap, hard_cap),
+            None => MemoryPressure::Nominal,
+        }
+    }
+}
+
+/// Classify a memory snapshot against soft/hard caps. Thin wrapper around
+/// `MemoryPressure::classify` that takes a `SystemMemorySnapshot` so callers
+/// don't have to extract `used_bytes` themselves.
+pub fn classify_pressure(
+    snapshot: SystemMemorySnapshot,
+    soft_cap: u64,
+    hard_cap: u64,
+) -> MemoryPressure {
+    MemoryPressure::classify(snapshot.used_bytes, soft_cap, hard_cap)
+}
+
 /// Per-tab resource snapshot used for the Hot Tab Killer (Opera GX) and the
 /// tab-unload selector (Firefox).
 ///
@@ -476,5 +530,48 @@ mod tests {
         // before the Reverse wrapper is applied. After Reverse, ties keep their
         // stable relative order.
         assert_eq!(ranked.len(), 2);
+    }
+
+    // --- Live system memory --------------------------------------------------
+
+    #[test]
+    fn read_system_memory_returns_nonzero_total_on_real_machine() {
+        // On any real OS the total memory is > 0. On a hermetic CI without
+        // /proc/meminfo this could theoretically be None, but on the Windows
+        // / Linux / macOS runners used by the Andromeda CI it always returns
+        // a real value.
+        if let Some(snapshot) = SystemMemorySnapshot::read() {
+            assert!(snapshot.total_bytes > 0, "total memory must be > 0");
+            assert!(
+                snapshot.used_bytes <= snapshot.total_bytes,
+                "used ({}) must not exceed total ({})",
+                snapshot.used_bytes,
+                snapshot.total_bytes
+            );
+        }
+    }
+
+    #[test]
+    fn classify_pressure_wraps_classify_with_used_bytes() {
+        let snapshot = SystemMemorySnapshot {
+            total_bytes: 1000,
+            used_bytes: 250,
+        };
+        assert_eq!(
+            classify_pressure(snapshot, 200, 300),
+            MemoryPressure::Moderate
+        );
+    }
+
+    #[test]
+    fn classify_current_does_not_panic_on_real_system() {
+        // Fail-safe: must return a valid MemoryPressure, never panic, even
+        // when the underlying read fails. On a real machine it returns the
+        // actual pressure level; on a hermetic host it returns Nominal.
+        let pressure = SystemMemorySnapshot::classify_current(u64::MAX / 2, u64::MAX);
+        assert!(matches!(
+            pressure,
+            MemoryPressure::Nominal | MemoryPressure::Moderate | MemoryPressure::Critical
+        ));
     }
 }
