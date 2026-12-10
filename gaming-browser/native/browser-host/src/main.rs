@@ -103,6 +103,47 @@ fn main() {
     }
 
     let _ = command_line;
+
+    // Run real OS process detection off the CEF UI thread. The scanner keeps
+    // its sysinfo cache between polls; it does not change Game Mode yet because
+    // the versioned UI IPC transport is not connected at this stage.
+    let stop_detection = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let worker_stop = std::sync::Arc::clone(&stop_detection);
+    let detection_worker = std::thread::Builder::new()
+        .name("andromeda-game-detection".into())
+        .spawn(move || {
+            let mut scanner = game_engine::GameProcessScanner::new();
+            let mut previous_game: Option<String> = None;
+
+            while !worker_stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let current_game = scanner.detect_known_game().matched_profile_id;
+                if current_game != previous_game {
+                    match &current_game {
+                        Some(game_id) => eprintln!("[Andromeda] Game detected: {game_id}"),
+                        None if previous_game.is_some() => {
+                            eprintln!("[Andromeda] Previously detected game has exited")
+                        }
+                        None => {}
+                    }
+                    previous_game = current_game;
+                }
+
+                for _ in 0..20 {
+                    if worker_stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        })
+        .expect("Could not start the game detection worker");
+
     run_message_loop();
+
+    stop_detection.store(true, std::sync::atomic::Ordering::Relaxed);
+    if detection_worker.join().is_err() {
+        eprintln!("[Andromeda] Game detection worker exited unexpectedly.");
+    }
+
     shutdown();
 }
