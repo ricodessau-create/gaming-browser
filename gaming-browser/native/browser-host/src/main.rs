@@ -53,9 +53,18 @@ wrap_browser_process_handler! {
             };
             // Only attach the one-process IPC credential to the local UI.
             // Never leak it to arbitrary websites passed through --url.
-            let is_local_ui = requested_url.starts_with("http://127.0.0.1")
-                || requested_url.starts_with("http://localhost")
-                || requested_url.starts_with("file://");
+            let is_local_ui = if requested_url.starts_with("file://") {
+                true
+            } else {
+                let authority = requested_url
+                    .strip_prefix("http://")
+                    .map(|rest| rest.split(|character| matches!(character, '/' | '?' | '#')).next().unwrap_or(""));
+                let host_port = authority.map(|value| value.rsplit('@').next().unwrap_or(""));
+                matches!(host_port, Some("localhost" | "127.0.0.1"))
+                    || host_port.is_some_and(|value| {
+                        value.starts_with("localhost:") || value.starts_with("127.0.0.1:")
+                    })
+            };
             if is_local_ui {
                 if let Some((endpoint, token)) = IPC_BOOTSTRAP.get() {
                     let separator = if requested_url.contains('?') { '&' } else { '?' };
