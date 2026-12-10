@@ -113,15 +113,16 @@ pub fn per_tab_throttle(
 /// Priority for queued downloads. Higher-priority items are scheduled first
 /// when the active download budget is exhausted. `Ord` is derived so the
 /// host can sort a queue directly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub enum DownloadPriority {
+    #[default]
     Background,
     Normal,
     UserInitiated,
 }
 
 /// A scheduled download entry. `paused` overrides everything else.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DownloadSchedule {
     pub priority: DownloadPriority,
     pub paused: bool,
@@ -251,5 +252,17 @@ mod tests {
     fn download_priority_ordering_is_monotonic() {
         assert!(DownloadPriority::Background < DownloadPriority::Normal);
         assert!(DownloadPriority::Normal < DownloadPriority::UserInitiated);
+    }
+
+    #[test]
+    fn download_priority_default_is_background() {
+        assert_eq!(DownloadPriority::default(), DownloadPriority::Background);
+    }
+
+    #[test]
+    fn download_schedule_default_is_background_and_unpaused() {
+        let schedule = DownloadSchedule::default();
+        assert_eq!(schedule.priority, DownloadPriority::Background);
+        assert!(!schedule.paused);
     }
 }
