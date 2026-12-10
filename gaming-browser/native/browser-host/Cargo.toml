@@ -14,3 +14,5 @@ cef.workspace = true
 game-engine.workspace = true
 ipc-contract.workspace = true
 tungstenite.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
