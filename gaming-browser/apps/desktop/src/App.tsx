@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { send, subscribe } from "./ipc";
 import {
   Activity,
   ArrowLeft,
@@ -192,6 +193,20 @@ export default function App() {
   const [autoGameMode, setAutoGameMode] = useState(true);
   const [matchedGameId, setMatchedGameId] = useState<string | null>(null);
 
+  // Receive native game-detection updates. In browser-only development the
+  // IPC adapter transparently keeps its mock transport.
+  useEffect(() => {
+    return subscribe((event) => {
+      if (event.type === "game_detection") {
+        setMatchedGameId(event.payload.game_id);
+        if (autoGameMode) setGameMode(event.payload.game_id !== null);
+      } else if (event.type === "auto_game_mode_triggered") {
+        setGameMode(true);
+        setMatchedGameId(event.payload.game_id);
+      }
+    });
+  }, [autoGameMode]);
+
   // UI state for panels/popups
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [toolbarPopupOpen, setToolbarPopupOpen] = useState(false);
@@ -329,7 +344,11 @@ export default function App() {
   }
 
   function toggleGameMode() {
-    setGameMode((g) => !g);
+    setGameMode((current) => {
+      const next = !current;
+      send({ type: "set_game_mode", payload: { enabled: next } });
+      return next;
+    });
   }
 
   function toggleEmergencyMode() {
@@ -337,7 +356,11 @@ export default function App() {
   }
 
   function toggleAutoGameMode() {
-    setAutoGameMode((a) => !a);
+    setAutoGameMode((current) => {
+      const next = !current;
+      send({ type: "set_auto_game_mode", payload: { enabled: next } });
+      return next;
+    });
   }
 
   function toggleShieldsForActiveTab() {
