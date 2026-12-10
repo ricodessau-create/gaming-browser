@@ -58,7 +58,7 @@ wrap_browser_process_handler! {
             } else {
                 let authority = requested_url
                     .strip_prefix("http://")
-                    .map(|rest| rest.split(|character| matches!(character, '/' | '?' | '#')).next().unwrap_or(""));
+                    .map(|rest| rest.split(['/', '?', '#']).next().unwrap_or(""));
                 let host_port = authority.map(|value| value.rsplit('@').next().unwrap_or(""));
                 matches!(host_port, Some("localhost" | "127.0.0.1"))
                     || host_port.is_some_and(|value| {
