@@ -7,13 +7,13 @@ use std::{
         Arc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use ipc_contract::{
     decode_command, encode_event, HostCommand, HostEvent, IpcEnvelope, IPC_PROTOCOL_VERSION,
 };
-use tungstenite::{accept, Error as WsError, Message};
+use tungstenite::{accept_with_config, Error as WsError, Message, WebSocketConfig};
 use uuid::Uuid;
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
@@ -92,9 +92,18 @@ fn serve_client(
     stream
         .set_read_timeout(Some(Duration::from_millis(75)))
         .map_err(|error| error.to_string())?;
-    let mut socket = accept(stream).map_err(|error| error.to_string())?;
+    let config = WebSocketConfig {
+        max_message_size: Some(MAX_MESSAGE_BYTES),
+        max_frame_size: Some(MAX_MESSAGE_BYTES),
+        ..Default::default()
+    };
+    let mut socket = accept_with_config(stream, Some(config)).map_err(|error| error.to_string())?;
 
-    let authenticated = loop {
+    let auth_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if Instant::now() >= auth_deadline {
+            return Err("authentication timed out".into());
+        }
         match socket.read() {
             Ok(Message::Text(text)) => {
                 let value: serde_json::Value =
@@ -107,7 +116,7 @@ fn serve_client(
                 socket
                     .send(Message::Text(r#"{"type":"authenticated"}"#.into()))
                     .map_err(|error| error.to_string())?;
-                break true;
+                break;
             }
             Ok(Message::Close(_)) => return Ok(()),
             Ok(_) => return Err("expected authentication message".into()),
@@ -115,9 +124,6 @@ fn serve_client(
                 if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             Err(error) => return Err(error.to_string()),
         }
-    };
-    if !authenticated {
-        return Err("authentication failed".into());
     }
 
     loop {
