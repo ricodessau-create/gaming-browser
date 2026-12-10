@@ -344,11 +344,9 @@ export default function App() {
   }
 
   function toggleGameMode() {
-    setGameMode((current) => {
-      const next = !current;
-      send({ type: "set_game_mode", payload: { enabled: next } });
-      return next;
-    });
+    const next = !gameMode;
+    setGameMode(next);
+    send({ type: "set_game_mode", payload: { enabled: next } });
   }
 
   function toggleEmergencyMode() {
@@ -356,11 +354,9 @@ export default function App() {
   }
 
   function toggleAutoGameMode() {
-    setAutoGameMode((current) => {
-      const next = !current;
-      send({ type: "set_auto_game_mode", payload: { enabled: next } });
-      return next;
-    });
+    const next = !autoGameMode;
+    setAutoGameMode(next);
+    send({ type: "set_auto_game_mode", payload: { enabled: next } });
   }
 
   function toggleShieldsForActiveTab() {
