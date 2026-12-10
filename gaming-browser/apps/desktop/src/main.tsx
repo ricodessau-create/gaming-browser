@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./branding.css";
+import "./gaming.css";
+import "./gaming-branding.css";
 
 const rootElement = document.getElementById("root");
 
