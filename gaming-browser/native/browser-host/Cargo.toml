@@ -11,8 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 cef.workspace = true
-game-engine.workspace = true
-ipc-contract.workspace = true
-tungstenite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+ipc-contract = { path = "../../crates/ipc-contract" }
+browser-core = { path = "../../crates/browser-core" }
+resource-manager = { path = "../../crates/resource-manager" }
+game-engine = { path = "../../crates/game-engine" }
+network-engine = { path = "../../crates/network-engine" }
+
+[dev-dependencies]
 uuid.workspace = true

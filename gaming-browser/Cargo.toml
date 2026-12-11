@@ -31,13 +31,15 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 cef = { version = "=158.1.0", features = ["build-util"] }
 sysinfo = "0.32"
-tungstenite = "0.26"
 
 # Internal workspace crates that are currently consumed by another member.
-# browser-core pulls in resource-manager so it can use the PerformanceProfile
-# enum directly. Other internal crates will be added here as the native host
-# starts consuming them; listing a path dep here that no member uses triggers
-# an "unused workspace dependency" warning under `-D warnings`.
+# browser-core pulls in resource-manager; browser-host pulls in ipc-contract,
+# browser-core, resource-manager, game-engine, and network-engine. Other
+# internal crates will be added here as more members consume them; listing
+# a path dep here that no member uses triggers an "unused workspace
+# dependency" warning under `-D warnings`.
 resource-manager = { path = "crates/resource-manager" }
 game-engine = { path = "crates/game-engine" }
+network-engine = { path = "crates/network-engine" }
 ipc-contract = { path = "crates/ipc-contract" }
+browser-core = { path = "crates/browser-core" }
