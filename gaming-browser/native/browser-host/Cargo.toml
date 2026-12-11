@@ -1,0 +1,27 @@
+[package]
+name = "browser-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "browser_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "browser-host"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+uuid.workspace = true
+browser-core.workspace = true
+game-engine.workspace = true
+ipc-contract.workspace = true
+licensing.workspace = true
+network-engine.workspace = true
+resource-manager.workspace = true
+session-manager.workspace = true

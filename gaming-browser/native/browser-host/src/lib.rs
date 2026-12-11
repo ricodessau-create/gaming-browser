@@ -1,0 +1,525 @@
+//! Browser-Host: verbindet alle Crates und beantwortet IPC-Befehle der Oberfläche.
+
+use std::path::PathBuf;
+
+use browser_core::{BrowserState, NavigationState};
+use game_engine::{GameModeController, GameModeProfile};
+use ipc_contract::{Command, Response, SearchEngineDto, ShieldsLevelDto, StateDto, TabDto};
+use licensing::{Edition, Feature};
+use network_engine::{
+    BlockReason, ContentBlocker, NavTarget, ResourceType, SearchEngine, ShieldsLevel, Verdict,
+    resolve_input, strip_tracking_params, upgrade_to_https,
+};
+use url::Url;
+use uuid::Uuid;
+
+pub struct Host {
+    state: BrowserState,
+    blocker: ContentBlocker,
+    game_mode: GameModeController,
+    search_engine: SearchEngine,
+    edition: Edition,
+    session_path: Option<PathBuf>,
+}
+
+impl Host {
+    /// Neuer Host. Mit `session_path` wird die Sitzung geladen und nach
+    /// jeder Änderung gespeichert.
+    pub fn new(session_path: Option<PathBuf>, edition: Edition) -> Self {
+        let state = match &session_path {
+            Some(path) if edition.allows(Feature::SessionRestore) => {
+                session_manager::load(path).unwrap_or_default()
+            }
+            _ => BrowserState::default(),
+        };
+
+        Self {
+            state,
+            blocker: ContentBlocker::default(),
+            game_mode: GameModeController::new(GameModeProfile::default()),
+            search_engine: SearchEngine::default(),
+            edition,
+            session_path,
+        }
+    }
+
+    pub fn handle(&mut self, command: Command) -> Response {
+        match self.apply(command) {
+            Ok(response) => response,
+            Err(message) => Response::Error { message },
+        }
+    }
+
+    fn apply(&mut self, command: Command) -> Result<Response, String> {
+        match command {
+            Command::GetState => return Ok(self.snapshot()),
+
+            Command::EvaluateRequest {
+                url,
+                source_url,
+                resource,
+            } => {
+                return self.evaluate_request(&url, &source_url, &resource);
+            }
+
+            Command::CreateTab { url } => {
+                let target = match url {
+                    Some(input) => self.resolve(&input),
+                    None => NavTarget::Internal(browser_core::START_PAGE.to_string()),
+                };
+                let id = self.state.create_tab(target.as_string());
+                self.observe(&target);
+                self.state.activate_tab(id).map_err(|e| e.to_string())?;
+            }
+
+            Command::CloseTab { tab_id } => {
+                self.state
+                    .close_tab(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::ActivateTab { tab_id } => {
+                let id = parse_id(&tab_id)?;
+                self.state.activate_tab(id).map_err(|e| e.to_string())?;
+                let url = self.state.tab(id).map_err(|e| e.to_string())?.url.clone();
+                if let Ok(parsed) = Url::parse(&url) {
+                    self.game_mode.observe_navigation(&parsed);
+                }
+            }
+
+            Command::Navigate { tab_id, input } => {
+                let id = parse_id(&tab_id)?;
+                let target = self.resolve(&input);
+                self.state
+                    .navigate(id, target.as_string())
+                    .map_err(|e| e.to_string())?;
+                if self.state.active_tab_id == Some(id) {
+                    self.observe(&target);
+                }
+            }
+
+            Command::GoBack { tab_id } => {
+                self.state
+                    .go_back(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::GoForward { tab_id } => {
+                self.state
+                    .go_forward(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::FinishLoading {
+                tab_id,
+                title,
+                success,
+            } => {
+                self.state
+                    .finish_loading(parse_id(&tab_id)?, title, success)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::SetPinned { tab_id, pinned } => {
+                self.state
+                    .set_pinned(parse_id(&tab_id)?, pinned)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::SetMuted { tab_id, muted } => {
+                self.state
+                    .set_muted(parse_id(&tab_id)?, muted)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::SetGameMode { enabled } => {
+                if !self.edition.allows(Feature::GameMode) {
+                    return Err("Game Mode ist in dieser Edition nicht verfügbar".into());
+                }
+                self.game_mode.set_enabled(enabled);
+            }
+
+            Command::SetShieldsLevel { level } => {
+                if !self.edition.allows(Feature::Shields) {
+                    return Err("Shields sind in dieser Edition nicht verfügbar".into());
+                }
+                self.blocker.set_level(shields_from_dto(level));
+            }
+
+            Command::SetSiteShields { host, enabled } => {
+                self.blocker.set_site_enabled(&host, enabled);
+            }
+
+            Command::SetSearchEngine { engine } => {
+                self.search_engine = search_engine_from_dto(engine);
+            }
+        }
+
+        self.state.set_game_mode(self.game_mode.is_enabled());
+        self.persist();
+
+        Ok(self.snapshot())
+    }
+
+    fn resolve(&self, input: &str) -> NavTarget {
+        match resolve_input(input, self.search_engine) {
+            NavTarget::Web(url) => NavTarget::Web(upgrade_to_https(&strip_tracking_params(&url))),
+            other => other,
+        }
+    }
+
+    fn observe(&mut self, target: &NavTarget) {
+        if let NavTarget::Web(url) = target {
+            self.game_mode.observe_navigation(url);
+        } else if let NavTarget::Internal(_) = target {
+            // Interne Seiten sind nie Spieleseiten: automatisch aktivierten Modus beenden.
+            if let Ok(start) = Url::parse("https://andromeda.invalid/") {
+                self.game_mode.observe_navigation(&start);
+            }
+        }
+    }
+
+    fn evaluate_request(
+        &mut self,
+        url: &str,
+        source_url: &str,
+        resource: &str,
+    ) -> Result<Response, String> {
+        let request = Url::parse(url).map_err(|e| format!("Ungültige Anfrage-URL: {e}"))?;
+        let source = Url::parse(source_url).map_err(|e| format!("Ungültige Quell-URL: {e}"))?;
+
+        let verdict = self
+            .blocker
+            .check(&request, &source, parse_resource(resource));
+
+        Ok(match verdict {
+            Verdict::Allow => Response::Verdict {
+                allowed: true,
+                reason: None,
+            },
+            Verdict::Block(reason) => Response::Verdict {
+                allowed: false,
+                reason: Some(
+                    match reason {
+                        BlockReason::Listed => "listed",
+                        BlockReason::ThirdParty => "thirdParty",
+                    }
+                    .to_string(),
+                ),
+            },
+        })
+    }
+
+    fn persist(&self) {
+        if let Some(path) = &self.session_path {
+            if self.edition.allows(Feature::SessionRestore) {
+                // Fehler beim Sichern dürfen den Browser nicht stören.
+                let _ = session_manager::save(path, &self.state);
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Response {
+        let policy = self.game_mode.resource_policy();
+        let active_host = self
+            .state
+            .active_tab()
+            .ok()
+            .and_then(|tab| Url::parse(&tab.url).ok())
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+            .and_then(|url| url.host_str().map(str::to_string));
+
+        Response::State(StateDto {
+            tabs: self
+                .state
+                .tabs
+                .iter()
+                .map(|tab| TabDto {
+                    id: tab.id.to_string(),
+                    title: tab.title.clone(),
+                    url: tab.url.clone(),
+                    is_active: tab.is_active,
+                    is_pinned: tab.is_pinned,
+                    is_muted: tab.is_muted,
+                    can_go_back: tab.can_go_back,
+                    can_go_forward: tab.can_go_forward,
+                    is_loading: tab.navigation_state == NavigationState::Loading,
+                })
+                .collect(),
+            active_tab_id: self.state.active_tab_id.map(|id| id.to_string()),
+            game_mode_enabled: self.game_mode.is_enabled(),
+            game_ram_limit_mb: if self.game_mode.is_enabled() {
+                policy.memory_limit_mb
+            } else {
+                None
+            },
+            game_cpu_limit_percent: if self.game_mode.is_enabled() {
+                policy.cpu_limit_percent
+            } else {
+                None
+            },
+            shields_level: shields_to_dto(self.blocker.level()),
+            search_engine: search_engine_to_dto(self.search_engine),
+            blocked_count: self.blocker.blocked_count(),
+            active_site_shields_enabled: active_host
+                .as_deref()
+                .map(|host| self.blocker.is_site_enabled(host)),
+            active_host,
+        })
+    }
+}
+
+fn parse_id(value: &str) -> Result<Uuid, String> {
+    Uuid::parse_str(value).map_err(|_| format!("Ungültige Tab-ID: {value}"))
+}
+
+fn parse_resource(value: &str) -> ResourceType {
+    match value {
+        "document" => ResourceType::Document,
+        "script" => ResourceType::Script,
+        "image" => ResourceType::Image,
+        "stylesheet" => ResourceType::Stylesheet,
+        "subdocument" => ResourceType::Subdocument,
+        "xhr" => ResourceType::Xhr,
+        _ => ResourceType::Other,
+    }
+}
+
+fn shields_from_dto(level: ShieldsLevelDto) -> ShieldsLevel {
+    match level {
+        ShieldsLevelDto::Off => ShieldsLevel::Off,
+        ShieldsLevelDto::Standard => ShieldsLevel::Standard,
+        ShieldsLevelDto::Strict => ShieldsLevel::Strict,
+    }
+}
+
+fn shields_to_dto(level: ShieldsLevel) -> ShieldsLevelDto {
+    match level {
+        ShieldsLevel::Off => ShieldsLevelDto::Off,
+        ShieldsLevel::Standard => ShieldsLevelDto::Standard,
+        ShieldsLevel::Strict => ShieldsLevelDto::Strict,
+    }
+}
+
+fn search_engine_from_dto(engine: SearchEngineDto) -> SearchEngine {
+    match engine {
+        SearchEngineDto::DuckDuckGo => SearchEngine::DuckDuckGo,
+        SearchEngineDto::Brave => SearchEngine::Brave,
+        SearchEngineDto::Google => SearchEngine::Google,
+        SearchEngineDto::Bing => SearchEngine::Bing,
+    }
+}
+
+fn search_engine_to_dto(engine: SearchEngine) -> SearchEngineDto {
+    match engine {
+        SearchEngine::DuckDuckGo => SearchEngineDto::DuckDuckGo,
+        SearchEngine::Brave => SearchEngineDto::Brave,
+        SearchEngine::Google => SearchEngineDto::Google,
+        SearchEngine::Bing => SearchEngineDto::Bing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_of(response: Response) -> StateDto {
+        match response {
+            Response::State(state) => state,
+            other => panic!("State erwartet, bekam {other:?}"),
+        }
+    }
+
+    fn host() -> Host {
+        Host::new(None, Edition::Free)
+    }
+
+    fn active_id(host: &mut Host) -> String {
+        state_of(host.handle(Command::GetState))
+            .active_tab_id
+            .unwrap()
+    }
+
+    #[test]
+    fn navigate_resolves_cleans_and_upgrades() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "http://shop.test/p?id=1&utm_source=ad".into(),
+        }));
+
+        assert_eq!(state.tabs[0].url, "https://shop.test/p?id=1");
+        assert!(state.tabs[0].is_loading);
+    }
+
+    #[test]
+    fn plain_text_navigates_to_selected_search_engine() {
+        let mut host = host();
+        host.handle(Command::SetSearchEngine {
+            engine: SearchEngineDto::Brave,
+        });
+        let id = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "rust lernen".into(),
+        }));
+
+        assert!(
+            state.tabs[0]
+                .url
+                .starts_with("https://search.brave.com/search?q=")
+        );
+    }
+
+    #[test]
+    fn game_site_enables_game_mode_automatically() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let on = state_of(host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "poki.com".into(),
+        }));
+        assert!(on.game_mode_enabled);
+        assert_eq!(on.game_ram_limit_mb, Some(4096));
+
+        let off = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "example.com".into(),
+        }));
+        assert!(!off.game_mode_enabled);
+        assert_eq!(off.game_ram_limit_mb, None);
+    }
+
+    #[test]
+    fn requests_are_blocked_and_counted() {
+        let mut host = host();
+
+        let response = host.handle(Command::EvaluateRequest {
+            url: "https://ads.doubleclick.net/x.js".into(),
+            source_url: "https://news.test/".into(),
+            resource: "script".into(),
+        });
+
+        assert_eq!(
+            response,
+            Response::Verdict {
+                allowed: false,
+                reason: Some("listed".into())
+            }
+        );
+        assert_eq!(state_of(host.handle(Command::GetState)).blocked_count, 1);
+    }
+
+    #[test]
+    fn shields_can_be_disabled_per_site() {
+        let mut host = host();
+        host.handle(Command::SetSiteShields {
+            host: "news.test".into(),
+            enabled: false,
+        });
+
+        let response = host.handle(Command::EvaluateRequest {
+            url: "https://doubleclick.net/x.js".into(),
+            source_url: "https://news.test/".into(),
+            resource: "script".into(),
+        });
+
+        assert_eq!(
+            response,
+            Response::Verdict {
+                allowed: true,
+                reason: None
+            }
+        );
+    }
+
+    #[test]
+    fn state_reports_active_host_and_site_shields() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let start = state_of(host.handle(Command::GetState));
+        assert_eq!(start.active_host, None);
+        assert_eq!(start.active_site_shields_enabled, None);
+
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://www.news.test/a".into(),
+        });
+        host.handle(Command::SetSiteShields {
+            host: "www.news.test".into(),
+            enabled: false,
+        });
+        let state = state_of(host.handle(Command::GetState));
+
+        assert_eq!(state.active_host.as_deref(), Some("www.news.test"));
+        assert_eq!(state.active_site_shields_enabled, Some(false));
+    }
+
+    #[test]
+    fn invalid_ids_and_urls_yield_errors() {
+        let mut host = host();
+
+        assert!(matches!(
+            host.handle(Command::CloseTab {
+                tab_id: "kaputt".into()
+            }),
+            Response::Error { .. }
+        ));
+        assert!(matches!(
+            host.handle(Command::EvaluateRequest {
+                url: "kein url".into(),
+                source_url: "https://a.test".into(),
+                resource: "script".into(),
+            }),
+            Response::Error { .. }
+        ));
+    }
+
+    #[test]
+    fn tab_lifecycle_and_history_over_ipc() {
+        let mut host = host();
+        let first = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::CreateTab {
+            url: Some("example.com".into()),
+        }));
+        assert_eq!(state.tabs.len(), 2);
+        let second = state.active_tab_id.unwrap();
+        assert_ne!(first, second);
+
+        host.handle(Command::Navigate {
+            tab_id: second.clone(),
+            input: "example.org".into(),
+        });
+        let back = state_of(host.handle(Command::GoBack {
+            tab_id: second.clone(),
+        }));
+        assert_eq!(back.tabs[1].url, "https://example.com/");
+
+        let closed = state_of(host.handle(Command::CloseTab { tab_id: second }));
+        assert_eq!(closed.tabs.len(), 1);
+    }
+
+    #[test]
+    fn session_is_restored_from_disk() {
+        let path = std::env::temp_dir().join(format!("andromeda-host-{}.json", Uuid::new_v4()));
+
+        let mut first = Host::new(Some(path.clone()), Edition::Free);
+        first.handle(Command::CreateTab {
+            url: Some("example.com".into()),
+        });
+        drop(first);
+
+        let mut second = Host::new(Some(path.clone()), Edition::Free);
+        let state = state_of(second.handle(Command::GetState));
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(state.tabs.len(), 2);
+        assert_eq!(state.tabs[1].url, "https://example.com/");
+    }
+}

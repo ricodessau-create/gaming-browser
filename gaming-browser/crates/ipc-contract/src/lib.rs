@@ -1,0 +1,179 @@
+//! Vertrag zwischen Oberfläche (TypeScript) und Browser-Host (Rust).
+//!
+//! Alle Nachrichten sind JSON. Befehle: `{"type":"navigate","payload":{...}}`.
+//! Tab-IDs werden als Strings übertragen. Die Typen in
+//! `apps/desktop/src/bridge/contract.ts` spiegeln diese Datei.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShieldsLevelDto {
+    Off,
+    Standard,
+    Strict,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchEngineDto {
+    DuckDuckGo,
+    Brave,
+    Google,
+    Bing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    content = "payload",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Command {
+    GetState,
+    CreateTab {
+        url: Option<String>,
+    },
+    CloseTab {
+        tab_id: String,
+    },
+    ActivateTab {
+        tab_id: String,
+    },
+    Navigate {
+        tab_id: String,
+        input: String,
+    },
+    GoBack {
+        tab_id: String,
+    },
+    GoForward {
+        tab_id: String,
+    },
+    /// Die Webview meldet, dass eine Seite fertig geladen hat (oder gescheitert ist).
+    FinishLoading {
+        tab_id: String,
+        title: String,
+        success: bool,
+    },
+    SetPinned {
+        tab_id: String,
+        pinned: bool,
+    },
+    SetMuted {
+        tab_id: String,
+        muted: bool,
+    },
+    SetGameMode {
+        enabled: bool,
+    },
+    SetShieldsLevel {
+        level: ShieldsLevelDto,
+    },
+    SetSiteShields {
+        host: String,
+        enabled: bool,
+    },
+    SetSearchEngine {
+        engine: SearchEngineDto,
+    },
+    /// Eine Netzwerkanfrage einer Seite bewerten (Werbe-/Tracker-Blocker).
+    EvaluateRequest {
+        url: String,
+        source_url: String,
+        resource: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TabDto {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub is_active: bool,
+    pub is_pinned: bool,
+    pub is_muted: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub is_loading: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateDto {
+    pub tabs: Vec<TabDto>,
+    pub active_tab_id: Option<String>,
+    pub game_mode_enabled: bool,
+    pub game_ram_limit_mb: Option<u64>,
+    pub game_cpu_limit_percent: Option<u8>,
+    pub shields_level: ShieldsLevelDto,
+    pub search_engine: SearchEngineDto,
+    pub blocked_count: u64,
+    /// Host der aktiven Seite (nur bei Webseiten).
+    pub active_host: Option<String>,
+    /// Ob Shields auf der aktiven Seite an sind (nur bei Webseiten).
+    pub active_site_shields_enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    content = "payload",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Response {
+    State(StateDto),
+    Verdict {
+        allowed: bool,
+        reason: Option<String>,
+    },
+    Error {
+        message: String,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commands_use_tagged_camel_case_json() {
+        let command = Command::Navigate {
+            tab_id: "abc".into(),
+            input: "rust".into(),
+        };
+
+        let json = serde_json::to_string(&command).unwrap();
+
+        assert_eq!(
+            json,
+            r#"{"type":"navigate","payload":{"tabId":"abc","input":"rust"}}"#
+        );
+        assert_eq!(serde_json::from_str::<Command>(&json).unwrap(), command);
+    }
+
+    #[test]
+    fn unit_command_has_no_payload() {
+        let json = serde_json::to_string(&Command::GetState).unwrap();
+
+        assert_eq!(json, r#"{"type":"getState"}"#);
+    }
+
+    #[test]
+    fn unknown_commands_are_rejected() {
+        assert!(serde_json::from_str::<Command>(r#"{"type":"formatDisk"}"#).is_err());
+    }
+
+    #[test]
+    fn errors_serialize_with_message() {
+        let json = serde_json::to_string(&Response::Error {
+            message: "x".into(),
+        })
+        .unwrap();
+
+        assert_eq!(json, r#"{"type":"error","payload":{"message":"x"}}"#);
+    }
+}

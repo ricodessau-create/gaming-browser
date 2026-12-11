@@ -1,0 +1,157 @@
+import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
+import type { Command, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+
+type PanelProps = {
+  state: StateDto;
+  send: (command: Command) => Promise<void>;
+};
+
+const SHIELD_LEVELS: Array<{ level: ShieldsLevel; label: string }> = [
+  { level: "off", label: "Aus" },
+  { level: "standard", label: "Standard" },
+  { level: "strict", label: "Strikt" }
+];
+
+const LEVEL_HELP: Record<ShieldsLevel, string> = {
+  off: "Es wird nichts blockiert.",
+  standard: "Blockiert bekannte Werbe- und Tracking-Dienste.",
+  strict: "Zusätzlich: Skripte und Frames von Drittanbietern."
+};
+
+export function ShieldsPanel({ state, send }: PanelProps) {
+  const siteEnabled = state.activeSiteShieldsEnabled;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Shield size={18} />
+        <strong>Shields</strong>
+        <span className="panel-counter">{state.blockedCount} blockiert</span>
+      </div>
+
+      <div className="segmented" role="radiogroup" aria-label="Shields-Stufe">
+        {SHIELD_LEVELS.map(({ level, label }) => (
+          <button
+            key={level}
+            role="radio"
+            aria-checked={state.shieldsLevel === level}
+            className={state.shieldsLevel === level ? "selected" : ""}
+            onClick={() => void send({ type: "setShieldsLevel", payload: { level } })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="panel-help">{LEVEL_HELP[state.shieldsLevel]}</p>
+
+      {state.activeHost !== null && siteEnabled !== null && (
+        <label className="panel-row">
+          <span>
+            Shields für <strong>{state.activeHost}</strong>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={siteEnabled}
+            className={`toggle ${siteEnabled ? "enabled" : ""}`}
+            onClick={() =>
+              void send({
+                type: "setSiteShields",
+                payload: { host: state.activeHost ?? "", enabled: !siteEnabled }
+              })
+            }
+          >
+            <span />
+          </button>
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function GamePanel({ state, send }: PanelProps) {
+  const enabled = state.gameModeEnabled;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Gamepad2 size={18} />
+        <strong>Game Mode</strong>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Game Mode umschalten"
+          className={`toggle ${enabled ? "enabled" : ""}`}
+          onClick={() => void send({ type: "setGameMode", payload: { enabled: !enabled } })}
+        >
+          <span />
+        </button>
+      </div>
+
+      <p className="panel-help">
+        {enabled
+          ? "Aktiv: Hintergrund-Tabs werden begrenzt und schlafen früher."
+          : "Schaltet sich auf bekannten Spieleseiten automatisch ein."}
+      </p>
+
+      <div className="limit-grid">
+        <div className="limit">
+          <MemoryStick size={16} />
+          <span>RAM-Limit</span>
+          <strong>{enabled && state.gameRamLimitMb !== null ? `${state.gameRamLimitMb} MB` : "–"}</strong>
+        </div>
+        <div className="limit">
+          <Cpu size={16} />
+          <span>CPU-Limit</span>
+          <strong>
+            {enabled && state.gameCpuLimitPercent !== null ? `${state.gameCpuLimitPercent} %` : "–"}
+          </strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ENGINES: Array<{ engine: SearchEngine; label: string }> = [
+  { engine: "duckDuckGo", label: "DuckDuckGo" },
+  { engine: "brave", label: "Brave Search" },
+  { engine: "google", label: "Google" },
+  { engine: "bing", label: "Bing" }
+];
+
+export function SettingsPanel({ state, send }: PanelProps) {
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <strong>Einstellungen</strong>
+      </div>
+
+      <label className="panel-field">
+        <span>Suchmaschine</span>
+        <select
+          value={state.searchEngine}
+          onChange={(event) =>
+            void send({
+              type: "setSearchEngine",
+              payload: { engine: event.target.value as SearchEngine }
+            })
+          }
+        >
+          {ENGINES.map(({ engine, label }) => (
+            <option key={engine} value={engine}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** Kleines Schild-Symbol für die Adressleiste, passend zur Shields-Stufe. */
+export function ShieldIcon({ level, siteEnabled }: { level: ShieldsLevel; siteEnabled: boolean | null }) {
+  if (level === "off" || siteEnabled === false) return <ShieldOff size={16} />;
+  if (level === "strict") return <ShieldAlert size={16} />;
+  return <ShieldCheck size={16} />;
+}
