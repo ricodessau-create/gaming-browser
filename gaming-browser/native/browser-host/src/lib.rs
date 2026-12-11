@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Browser-Host: verbindet alle Crates und beantwortet IPC-Befehle der Oberfläche.
 
 use std::path::PathBuf;

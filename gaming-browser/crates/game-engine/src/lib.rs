@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Game Mode (Opera GX GX Control): RAM-, CPU- und Netzwerk-Limiter,
 //! Hintergrund-Tabs stummschalten, automatische Erkennung von Spieleseiten.
 

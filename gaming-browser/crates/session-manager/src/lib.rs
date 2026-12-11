@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Sitzungen sichern und wiederherstellen (Firefox/Chrome „Tabs wiederherstellen").
 //!
 //! Gespeichert wird nur, was für die Wiederherstellung nötig ist: URL, Titel,
@@ -14,6 +15,20 @@ use uuid::Uuid;
 
 pub const SNAPSHOT_VERSION: u32 = 1;
 
+/// Grenzen gegen beschädigte oder manipulierte Sitzungsdateien.
+const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
+const MAX_TABS: usize = 500;
+const MAX_HISTORY_PER_TAB: usize = 200;
+
+/// Nur Webadressen und interne Seiten sind als Verlaufseintrag erlaubt
+/// (kein `javascript:`, `data:`, `file:` usw.).
+fn is_allowed_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("https://")
+        || lower.starts_with("http://")
+        || lower.starts_with("andromeda://")
+}
+
 #[derive(Debug, Error)]
 pub enum SessionError {
     #[error("Sitzungsdatei konnte nicht gelesen oder geschrieben werden: {0}")]
@@ -24,6 +39,9 @@ pub enum SessionError {
 
     #[error("Sitzungsdatei hat die unbekannte Version {0}")]
     UnsupportedVersion(u32),
+
+    #[error("Sitzungsdatei ist unplausibel groß")]
+    TooLarge,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,16 +98,24 @@ impl SessionSnapshot {
             game_mode_enabled: false,
         };
 
-        for snapshot in self.tabs {
-            let history = if snapshot.history.is_empty() {
-                vec![START_PAGE.to_string()]
-            } else {
-                snapshot.history
-            };
+        for snapshot in self.tabs.into_iter().take(MAX_TABS) {
+            let mut history: Vec<String> = snapshot
+                .history
+                .into_iter()
+                .filter(|url| is_allowed_url(url))
+                .take(MAX_HISTORY_PER_TAB)
+                .collect();
+            if history.is_empty() {
+                history.push(START_PAGE.to_string());
+            }
             let index = snapshot.history_index.min(history.len() - 1);
 
             let mut tab = BrowserTab::new(history[index].clone());
-            tab.title = snapshot.title;
+            tab.title = snapshot
+                .title
+                .chars()
+                .take(browser_core::MAX_TITLE_CHARS)
+                .collect();
             tab.is_pinned = snapshot.is_pinned;
             tab.is_muted = snapshot.is_muted;
             tab.can_go_back = index > 0;
@@ -133,6 +159,11 @@ pub fn save(path: &Path, state: &BrowserState) -> Result<(), SessionError> {
 
 /// Lädt eine Sitzung. Fehlt die Datei, startet der Browser mit der Startseite.
 pub fn load(path: &Path) -> Result<BrowserState, SessionError> {
+    match fs::metadata(path) {
+        Ok(meta) if meta.len() > MAX_FILE_BYTES => return Err(SessionError::TooLarge),
+        _ => {}
+    }
+
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BrowserState::default()),
@@ -209,6 +240,62 @@ mod tests {
         let _ = fs::remove_file(&path);
 
         assert!(matches!(result, Err(SessionError::UnsupportedVersion(99))));
+    }
+
+    #[test]
+    fn dangerous_urls_in_session_file_are_dropped() {
+        let snapshot = SessionSnapshot {
+            version: SNAPSHOT_VERSION,
+            tabs: vec![TabSnapshot {
+                title: "X".into(),
+                is_pinned: false,
+                is_muted: false,
+                history: vec![
+                    "javascript:alert(1)".into(),
+                    "file:///etc/passwd".into(),
+                    "https://ok.test".into(),
+                ],
+                history_index: 0,
+            }],
+            active_index: 0,
+        };
+
+        let state = snapshot.into_state();
+
+        assert_eq!(state.tabs[0].history, vec!["https://ok.test".to_string()]);
+        assert_eq!(state.tabs[0].url, "https://ok.test");
+    }
+
+    #[test]
+    fn tab_and_history_counts_are_capped() {
+        let tab = TabSnapshot {
+            title: "X".into(),
+            is_pinned: false,
+            is_muted: false,
+            history: (0..1000).map(|i| format!("https://a.test/{i}")).collect(),
+            history_index: 0,
+        };
+        let snapshot = SessionSnapshot {
+            version: SNAPSHOT_VERSION,
+            tabs: vec![tab; 600],
+            active_index: 0,
+        };
+
+        let state = snapshot.into_state();
+
+        assert_eq!(state.tabs.len(), MAX_TABS);
+        assert_eq!(state.tabs[0].history.len(), MAX_HISTORY_PER_TAB);
+    }
+
+    #[test]
+    fn oversized_session_file_is_rejected() {
+        let path = temp_path("huge.json");
+        fs::write(&path, vec![b' '; (MAX_FILE_BYTES + 1) as usize]).unwrap();
+
+        let result = load(&path);
+        let _ = fs::remove_file(&path);
+
+        assert!(matches!(result, Err(SessionError::TooLarge)));
     }
 
     #[test]

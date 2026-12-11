@@ -71,7 +71,27 @@ function hostBridge(): Plugin {
 
       let queue: Promise<unknown> = Promise.resolve();
 
+      const allowedOrigin = "http://127.0.0.1:5173";
+
       server.middlewares.use("/ipc", (request, response) => {
+        // Schutz vor fremden Webseiten (CSRF) und DNS-Rebinding: Der Host nimmt
+        // nur Anfragen der eigenen Oberfläche an, sonst könnte jede Seite im
+        // Browser des Entwicklers den Kern steuern.
+        const origin = request.headers.origin;
+        const fetchSite = request.headers["sec-fetch-site"];
+        const contentType = request.headers["content-type"] ?? "";
+
+        if (
+          request.headers.host !== "127.0.0.1:5173" ||
+          (origin !== undefined && origin !== allowedOrigin) ||
+          (fetchSite !== undefined && fetchSite !== "same-origin") ||
+          !contentType.startsWith("application/json")
+        ) {
+          response.statusCode = 403;
+          response.end();
+          return;
+        }
+
         if (request.method !== "POST") {
           response.statusCode = 405;
           response.end();
@@ -120,8 +140,37 @@ function hostBridge(): Plugin {
   };
 }
 
+/** Content-Security-Policy für den Produktions-Build. */
+function contentSecurityPolicy(): Plugin {
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src https:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'"
+  ].join("; ");
+
+  return {
+    name: "andromeda-csp",
+    apply: "build",
+    transformIndexHtml() {
+      return [
+        {
+          tag: "meta",
+          attrs: { "http-equiv": "Content-Security-Policy", content: policy },
+          injectTo: "head-prepend"
+        }
+      ];
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), hostBridge()],
+  plugins: [react(), hostBridge(), contentSecurityPolicy()],
   root: "apps/desktop",
   base: "./",
   server: {

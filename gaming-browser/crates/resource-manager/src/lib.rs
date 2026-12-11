@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Ressourcenverwaltung: Tab-Sleeping (Chrome Memory Saver) und
 //! RAM-/CPU-Limits (Opera GX GX Control).
 //!

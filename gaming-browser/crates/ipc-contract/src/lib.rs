@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Vertrag zwischen Oberfläche (TypeScript) und Browser-Host (Rust).
 //!
 //! Alle Nachrichten sind JSON. Befehle: `{"type":"navigate","payload":{...}}`.

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Editionen und Feature-Freigaben.
 //!
 //! Bewusst ohne Schlüsselprüfung oder Netzwerk: Diese Crate beantwortet nur

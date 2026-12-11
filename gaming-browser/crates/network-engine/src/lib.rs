@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Netzwerk-Logik von Andromeda:
 //! - Adressleisten-Eingabe → Navigation oder Suche
 //! - Tracking-Parameter entfernen (Firefox/Brave)

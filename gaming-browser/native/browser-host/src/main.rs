@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Browser-Host als Prozess: liest pro Zeile einen JSON-Befehl von stdin und
 //! schreibt pro Zeile eine JSON-Antwort nach stdout.
 //!

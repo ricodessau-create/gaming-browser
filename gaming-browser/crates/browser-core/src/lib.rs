@@ -1,8 +1,10 @@
+#![forbid(unsafe_code)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
 pub const START_PAGE: &str = "andromeda://start";
+pub const MAX_TITLE_CHARS: usize = 200;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum NavigationState {
@@ -207,7 +209,8 @@ impl BrowserState {
     ) -> Result<(), BrowserCoreError> {
         let tab = self.tab_mut(tab_id)?;
 
-        tab.title = title;
+        // Titel kommen von Webseiten und sind nicht vertrauenswürdig.
+        tab.title = title.chars().take(MAX_TITLE_CHARS).collect();
         tab.navigation_state = if success {
             NavigationState::Loaded
         } else {
@@ -318,6 +321,19 @@ mod tests {
         assert_eq!(
             state.navigate(Uuid::new_v4(), "https://x.test".into()),
             Err(BrowserCoreError::TabNotFound)
+        );
+    }
+
+    #[test]
+    fn overlong_titles_are_truncated() {
+        let mut state = BrowserState::default();
+        let id = state.active_tab_id.unwrap();
+
+        state.finish_loading(id, "x".repeat(10_000), true).unwrap();
+
+        assert_eq!(
+            state.tab(id).unwrap().title.chars().count(),
+            MAX_TITLE_CHARS
         );
     }
 

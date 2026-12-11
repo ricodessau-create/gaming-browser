@@ -32,6 +32,18 @@ function isWebUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://");
 }
 
+/**
+ * Die eigene Oberfläche darf nie im Rahmen laufen: Mit `allow-same-origin` und
+ * `allow-scripts` könnte sie sonst die Sandbox verlassen.
+ */
+function canFrame(url: string) {
+  try {
+    return isWebUrl(url) && new URL(url).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -460,7 +472,7 @@ export default function App() {
                 </article>
               </div>
             </div>
-          ) : isWebUrl(activeTab.url) ? (
+          ) : canFrame(activeTab.url) ? (
             <div className="page-frame">
               <iframe
                 key={`${activeTab.id}-${activeTab.url}-${reloadCount}`}
@@ -485,7 +497,11 @@ export default function App() {
               <Globe size={42} />
               <h2>{activeTab.title}</h2>
               <p>{activeTab.url}</p>
-              <span>Diese interne Seite gibt es noch nicht.</span>
+              <span>
+                {isWebUrl(activeTab.url)
+                  ? "Aus Sicherheitsgründen nicht im Vorschaurahmen darstellbar."
+                  : "Diese interne Seite gibt es noch nicht."}
+              </span>
             </div>
           )}
         </section>
