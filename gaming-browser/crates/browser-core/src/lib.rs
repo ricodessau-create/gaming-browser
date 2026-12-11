@@ -1,3 +1,5 @@
+pub mod shield_integration;
+
 use resource_manager::PerformanceProfile;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
