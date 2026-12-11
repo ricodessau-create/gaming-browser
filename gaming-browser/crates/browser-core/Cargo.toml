@@ -10,3 +10,4 @@ serde.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 resource-manager.workspace = true
+shields-engine.workspace = true
