@@ -1,6 +1,7 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import type { Command, StateDto } from "../bridge/contract";
-import { sendCommand } from "../bridge/transport";
+import { isTauri, sendCommand } from "../bridge/transport";
 
 export type HostConnection = {
   state: StateDto | null;
@@ -24,13 +25,24 @@ export function useHost(): HostConnection {
         setError(response.payload.message);
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unbekannter Fehler");
+      setError(failure instanceof Error ? failure.message : String(failure));
     }
   }, []);
 
   useEffect(() => {
     void send({ type: "getState" });
   }, [send]);
+
+  // Der Kern meldet Änderungen, die nicht von der UI kamen (Link-Klick, neuer Titel, Popup).
+  useEffect(() => {
+    if (!isTauri) return;
+
+    const unlisten = listen<StateDto>("host-state", (event) => setState(event.payload));
+
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
 
   return { state, error, send };
 }

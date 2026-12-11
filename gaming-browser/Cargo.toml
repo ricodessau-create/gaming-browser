@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "native/browser-host",
+  "native/desktop",
   "crates/browser-core",
   "crates/game-engine",
   "crates/resource-manager",
@@ -34,6 +35,7 @@ tracing = "0.1"
 url = "2"
 
 browser-core = { path = "crates/browser-core" }
+browser-host = { path = "native/browser-host" }
 game-engine = { path = "crates/game-engine" }
 resource-manager = { path = "crates/resource-manager" }
 network-engine = { path = "crates/network-engine" }

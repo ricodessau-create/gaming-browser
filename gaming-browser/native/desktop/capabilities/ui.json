@@ -1,0 +1,15 @@
+{
+  "identifier": "ui",
+  "description": "Nur die eigene Oberfläche (Webview ui) darf den Kern ansprechen. Webviews mit fremden Webseiten (tab-*) bekommen keine Berechtigung.",
+  "webviews": ["ui"],
+  "permissions": [
+    "allow-host-command",
+    "allow-set-page-bounds",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
+}

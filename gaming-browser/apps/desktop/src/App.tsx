@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity,
@@ -24,7 +25,9 @@ import {
 } from "lucide-react";
 import { START_PAGE, type TabDto } from "./bridge/contract";
 import { GamePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { isTauri } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
+import { usePageViewport } from "./hooks/usePageViewport";
 
 type PanelName = "shields" | "game" | "settings";
 
@@ -44,6 +47,11 @@ function canFrame(url: string) {
   }
 }
 
+function windowAction(action: "minimize" | "toggleMaximize" | "close") {
+  if (!isTauri) return;
+  void getCurrentWindow()[action]();
+}
+
 function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -59,6 +67,8 @@ export default function App() {
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const addressRef = useRef<HTMLInputElement>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  usePageViewport(viewport);
 
   const tabs = state?.tabs ?? [];
   const activeTab: TabDto | undefined = tabs.find((tab) => tab.isActive) ?? tabs[0];
@@ -146,8 +156,8 @@ export default function App() {
 
   return (
     <main className="browser-shell">
-      <header className="titlebar">
-        <div className="brand-area">
+      <header className="titlebar" data-tauri-drag-region>
+        <div className="brand-area" data-tauri-drag-region>
           <div className="brand-symbol">
             <span>A</span>
             <div className="brand-orbit" />
@@ -158,19 +168,19 @@ export default function App() {
           </div>
         </div>
 
-        <div className="window-caption">
+        <div className="window-caption" data-tauri-drag-region>
           <span className="engine-indicator" />
           <span>{error ?? "Rust-Kern verbunden"}</span>
         </div>
 
         <div className="window-actions">
-          <button className="window-button" aria-label="Minimieren">
+          <button className="window-button" aria-label="Minimieren" onClick={() => windowAction("minimize")}>
             <span className="minimize-icon" />
           </button>
-          <button className="window-button" aria-label="Maximieren">
+          <button className="window-button" aria-label="Maximieren" onClick={() => windowAction("toggleMaximize")}>
             <span className="maximize-icon" />
           </button>
-          <button className="window-button close-window" aria-label="Schließen">
+          <button className="window-button close-window" aria-label="Schließen" onClick={() => windowAction("close")}>
             <X size={15} />
           </button>
         </div>
@@ -472,6 +482,13 @@ export default function App() {
                 </article>
               </div>
             </div>
+          ) : isTauri && isWebUrl(activeTab.url) ? (
+            // Hier liegt die native Webview der Desktop-App; bei offenem Panel bleibt rechts Platz.
+            <div
+              className="page-viewport"
+              ref={setViewport}
+              style={{ marginRight: panel ? 316 : 0 }}
+            />
           ) : canFrame(activeTab.url) ? (
             <div className="page-frame">
               <iframe

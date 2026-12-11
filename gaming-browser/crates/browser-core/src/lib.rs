@@ -210,7 +210,10 @@ impl BrowserState {
         let tab = self.tab_mut(tab_id)?;
 
         // Titel kommen von Webseiten und sind nicht vertrauenswürdig.
-        tab.title = title.chars().take(MAX_TITLE_CHARS).collect();
+        // Ein leerer Titel lässt den bisherigen unverändert.
+        if !title.trim().is_empty() {
+            tab.title = title.chars().take(MAX_TITLE_CHARS).collect();
+        }
         tab.navigation_state = if success {
             NavigationState::Loaded
         } else {
@@ -335,6 +338,17 @@ mod tests {
             state.tab(id).unwrap().title.chars().count(),
             MAX_TITLE_CHARS
         );
+    }
+
+    #[test]
+    fn empty_title_keeps_previous_title() {
+        let mut state = BrowserState::default();
+        let id = state.active_tab_id.unwrap();
+        state.finish_loading(id, "Seite".into(), true).unwrap();
+
+        state.finish_loading(id, "  ".into(), true).unwrap();
+
+        assert_eq!(state.tab(id).unwrap().title, "Seite");
     }
 
     #[test]

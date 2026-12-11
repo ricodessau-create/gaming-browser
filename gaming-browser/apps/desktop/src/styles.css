@@ -1106,3 +1106,9 @@ input:focus-visible {
   color: #eef1ff;
   font-size: 15px;
 }
+
+.page-viewport {
+  flex: 1;
+  min-height: 0;
+  background: #0b1021;
+}

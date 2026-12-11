@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-page-bounds"
+description = "Enables the set_page_bounds command without any pre-configured scope."
+commands.allow = ["set_page_bounds"]
+
+[[permission]]
+identifier = "deny-set-page-bounds"
+description = "Denies the set_page_bounds command without any pre-configured scope."
+commands.deny = ["set_page_bounds"]

@@ -147,7 +147,7 @@ function contentSecurityPolicy(): Plugin {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' ipc: http://ipc.localhost",
     "frame-src https:",
     "object-src 'none'",
     "base-uri 'none'",

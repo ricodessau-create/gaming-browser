@@ -1,0 +1,44 @@
+# Arbeitsanweisung für die nächste KI / den nächsten Entwickler
+
+Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeitsbranch `claude/andromeda-core`, NIE direkt auf `main`).
+Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
+Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
+
+## Struktur
+- Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
+- Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
+- UI: `apps/desktop/src` (`App.tsx`, `bridge/{contract,transport}.ts`, `hooks/{useHost,usePageViewport}.ts`).
+- IPC-Vertrag: Rust `ipc-contract` ↔ TS `bridge/contract.ts` (serde `tag=type`, `content=payload`, camelCase) – beide Seiten immer gemeinsam ändern.
+
+## Architektur Tauri (`native/desktop/src/lib.rs`)
+- Fenster `main`, Webview `ui` (React) + pro Web-Tab Webview `tab-<uuid>` (`window.add_child`).
+- `Host` hinter `Mutex` = einzige Wahrheit. `apply()` führt Befehl aus → `sync_pages()` → Event `host-state` an `ui`.
+- Webview-Callbacks (`on_navigation`, `on_page_load`, Titel, `on_new_window`) in eigenen Threads (Deadlock-Gefahr).
+- Sicherheit: ACL in `build.rs` + `capabilities/ui.json` (nur Webview `ui` darf `host_command`, `set_page_bounds`); strikte CSP in `tauri.conf.json`. Test bestätigt: Webseite bekommt `not allowed`.
+
+## Prüfen (alles muss grün sein vor jedem Commit)
+```
+cd gaming-browser
+cargo fmt --all && cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+npx tsc --noEmit && npm run lint && npm run build
+```
+Stand zuletzt: alles grün. GUI-Test unter Linux: Xvfb :99 + dbus-run-session + `target/debug/andromeda`, Env nur im Test:
+`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1`. Externe Hosts sind in der Sandbox gesperrt → lokalen Server `python3 -m http.server 8099 --bind 127.0.0.1` nutzen.
+
+## Verifiziert (Tauri, Linux)
+UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Geolocation verweigert.
+## Noch NICHT verifiziert
+Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, Kamera/Mikro-Sperre.
+
+## Nächste Schritte (Reihenfolge)
+1. Berechtigungsanfragen nativ ablehnen (Linux: `with_webview` + `connect_permission_request`; Windows/macOS analog).
+2. Shields für Unterressourcen nativ: WebKit-Content-Rules aus `network-engine`-Blockliste erzeugen (Linux/macOS), WebView2-Request-Filter (Windows); Zähler `blocked` an Host melden.
+3. Privatmodus + Verschlüsselung von `session.json` (Verlauf liegt noch im Klartext).
+4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
+5. Lesezeichen/Verlauf/Downloads, Game-Mode-Durchsetzung, Tab-Sleeping real, Lizenz, Installer/Updater.
+
+## Git-Regeln
+Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
+`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` und `Claude-Session: https://claude.ai/code/session_01UDLWGx2MVfV2hq17PLSxWA`.
+Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
