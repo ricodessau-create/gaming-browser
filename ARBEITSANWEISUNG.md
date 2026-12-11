@@ -27,12 +27,12 @@ Stand zuletzt: alles grün. GUI-Test unter Linux: Xvfb :99 + dbus-run-session + 
 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1`. Externe Hosts sind in der Sandbox gesperrt → lokalen Server `python3 -m http.server 8099 --bind 127.0.0.1` nutzen.
 
 ## Verifiziert (Tauri, Linux)
-UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Geolocation verweigert.
+UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Geolocation verweigert; **Berechtigungsanfragen (Linux) werden aktiv abgelehnt** (`deny_permission_requests` in `native/desktop/src/lib.rs`, Handler im Test feuert nachweislich; Dep `webkit2gtk =3.1.0` nur unter Linux).
 ## Noch NICHT verifiziert
-Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, Kamera/Mikro-Sperre.
+Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware (Sandbox hat keine).
 
 ## Nächste Schritte (Reihenfolge)
-1. Berechtigungsanfragen nativ ablehnen (Linux: `with_webview` + `connect_permission_request`; Windows/macOS analog).
+1. ~~Berechtigungsanfragen ablehnen~~ **Linux erledigt.** Offen: Windows (WebView2 `PermissionRequested`) und macOS (WKUIDelegate) – TODO im Code.
 2. Shields für Unterressourcen nativ: WebKit-Content-Rules aus `network-engine`-Blockliste erzeugen (Linux/macOS), WebView2-Request-Filter (Windows); Zähler `blocked` an Host melden.
 3. Privatmodus + Verschlüsselung von `session.json` (Verlauf liegt noch im Klartext).
 4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
@@ -42,3 +42,6 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` und `Claude-Session: https://claude.ai/code/session_01UDLWGx2MVfV2hq17PLSxWA`.
 Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
+
+## Änderungslog
+- Schritt 1: Linux-Berechtigungssperre implementiert und im Live-Test bestätigt (Debug-Ausgabe danach entfernt).

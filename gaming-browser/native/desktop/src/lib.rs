@@ -214,17 +214,39 @@ fn create_page(app: &AppHandle, window: &Window, tab: &TabDto, bounds: Bounds) {
             NewWindowResponse::Deny
         });
 
-    if let Err(error) = window.add_child(
+    match window.add_child(
         builder,
         LogicalPosition::new(bounds.x, bounds.y),
         LogicalSize::new(bounds.width, bounds.height),
     ) {
-        eprintln!(
+        Ok(webview) => deny_permission_requests(&webview),
+        Err(error) => eprintln!(
             "Webview für Tab {} konnte nicht erzeugt werden: {error}",
             tab.id
-        );
+        ),
     }
 }
+
+/// Datenschutz: Webseiten dürfen Kamera, Mikrofon, Standort, Benachrichtigungen usw.
+/// nicht anfragen – jede Berechtigungsanfrage wird ohne Rückfrage abgelehnt.
+#[cfg(target_os = "linux")]
+fn deny_permission_requests(webview: &tauri::Webview) {
+    use webkit2gtk::{PermissionRequestExt, WebViewExt};
+    if let Err(error) = webview.with_webview(|platform| {
+        platform
+            .inner()
+            .connect_permission_request(|_view, request| {
+                request.deny();
+                true
+            });
+    }) {
+        eprintln!("Berechtigungssperre konnte nicht gesetzt werden: {error}");
+    }
+}
+
+// TODO(Windows/macOS): WebView2 `PermissionRequested` bzw. WKUIDelegate analog sperren.
+#[cfg(not(target_os = "linux"))]
+fn deny_permission_requests(_webview: &tauri::Webview) {}
 
 fn place(webview: &Webview, bounds: Bounds) {
     let _ = webview.set_position(LogicalPosition::new(bounds.x, bounds.y));
