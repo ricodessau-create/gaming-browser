@@ -8,7 +8,8 @@ members = [
   "crates/network-engine",
   "crates/licensing",
   "crates/session-manager",
-  "crates/ipc-contract"
+  "crates/ipc-contract",
+  "crates/shields-engine"
 ]
 
 [workspace.package]
@@ -31,15 +32,17 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 cef = { version = "=158.1.0", features = ["build-util"] }
 sysinfo = "0.32"
+url = "2"
 
 # Internal workspace crates that are currently consumed by another member.
-# browser-core pulls in resource-manager; browser-host pulls in ipc-contract,
-# browser-core, resource-manager, game-engine, and network-engine. Other
-# internal crates will be added here as more members consume them; listing
-# a path dep here that no member uses triggers an "unused workspace
-# dependency" warning under `-D warnings`.
+# browser-core pulls in resource-manager and shields-engine; browser-host
+# pulls in ipc-contract, browser-core, resource-manager, game-engine, and
+# network-engine. Other internal crates will be added here as more members
+# consume them; listing a path dep here that no member uses triggers an
+# "unused workspace dependency" warning under `-D warnings`.
 resource-manager = { path = "crates/resource-manager" }
 game-engine = { path = "crates/game-engine" }
 network-engine = { path = "crates/network-engine" }
 ipc-contract = { path = "crates/ipc-contract" }
 browser-core = { path = "crates/browser-core" }
+shields-engine = { path = "crates/shields-engine" }
