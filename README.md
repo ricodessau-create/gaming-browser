@@ -52,12 +52,12 @@ IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
 
 **Noch nicht vorhanden – ehrlich gesagt der größte Teil des Weges:**
 
-1. **Native Webview ist da (Tauri), aber:** Shields filtern bisher nur *Top-Level-Navigation*
-   (Tracking-Parameter, HTTPS-Upgrade, nur http/https). **Unterressourcen (Werbe-/Tracker-Skripte)
-   werden noch nicht blockiert**, Zähler bleibt 0. Tab-Sleeping und Stummschalter wirken noch
-   nicht auf echte Prozesse/Ton. Berechtigungsabfragen (Kamera, Mikro, Ort) sind noch nicht
-   ausdrücklich gesperrt (Geolocation im Test verweigert; Kamera/Mikro mangels Gerät ungeprüft).
-   Getestet nur unter Linux (WebKitGTK); Windows/macOS ungetestet.
+1. **Shields blockieren Unterressourcen jetzt nativ – aber nur unter Linux** (WebKit-Content-Blocker,
+   Crate `native/webkit-filter`, einziger `unsafe`-Ort). Stufe, Seiten-Schalter und Strikt-Modus wirken
+   (live getestet: Tracker-Anfragen kommen nicht beim Server an). **Offen:** Windows (WebView2) und
+   macOS (WKContentRuleList) blockieren noch nichts; der „blockiert“-Zähler bleibt 0 (WebKit meldet
+   keine Treffer); Tab-Sleeping und Stummschalter wirken noch nicht auf echte Prozesse/Ton;
+   Kamera/Mikro/Ort werden unter Linux abgelehnt, Windows/macOS noch nicht.
 2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,
    **Lesezeichen, Verlauf, Downloads** (in der UI als „Folgt" deaktiviert).
 3. **Opera-GX-Extras:** CPU-/Netzwerk-Limiter erzwingen (Policy existiert, Durchsetzung braucht

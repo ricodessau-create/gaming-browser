@@ -43,6 +43,8 @@ struct Pages {
     bounds: Option<Bounds>,
     /// Tab-ID → zuletzt in der Webview geladene URL.
     loaded: HashMap<String, String>,
+    /// Tab-ID → Kennung des aktuell installierten Shields-Filters (`""` = keiner).
+    filters: HashMap<String, String>,
 }
 
 struct AppState {
@@ -164,7 +166,13 @@ fn allow_navigation(app: &AppHandle, tab_id: &str, url: &Url) -> bool {
     true
 }
 
-fn create_page(app: &AppHandle, window: &Window, tab: &TabDto, bounds: Bounds) {
+fn create_page(
+    app: &AppHandle,
+    window: &Window,
+    tab: &TabDto,
+    bounds: Bounds,
+    rules: Option<(String, String)>,
+) {
     let Ok(url) = tab.url.parse::<Url>() else {
         return;
     };
@@ -177,10 +185,21 @@ fn create_page(app: &AppHandle, window: &Window, tab: &TabDto, bounds: Bounds) {
     let title_tab = tab.id.clone();
     let window_app = app.clone();
 
-    let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(url))
+    // Unter Linux startet die Webview leer; die echte Seite wird erst geladen, wenn der
+    // Shields-Filter wirksam ist, damit auch die allerersten Anfragen gefiltert werden.
+    let defer_load = cfg!(target_os = "linux");
+    let initial = if defer_load {
+        Url::parse("about:blank").expect("gültige URL")
+    } else {
+        url.clone()
+    };
+
+    let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
         .on_page_load(move |_webview, payload| {
-            if matches!(payload.event(), PageLoadEvent::Finished) {
+            if matches!(payload.event(), PageLoadEvent::Finished)
+                && payload.url().scheme() != "about"
+            {
                 apply_later(
                     &load_app,
                     Command::FinishLoading {
@@ -219,7 +238,10 @@ fn create_page(app: &AppHandle, window: &Window, tab: &TabDto, bounds: Bounds) {
         LogicalPosition::new(bounds.x, bounds.y),
         LogicalSize::new(bounds.width, bounds.height),
     ) {
-        Ok(webview) => deny_permission_requests(&webview),
+        Ok(webview) => {
+            deny_permission_requests(&webview);
+            install_shields(app, &webview, rules, defer_load.then_some(url), false);
+        }
         Err(error) => eprintln!(
             "Webview für Tab {} konnte nicht erzeugt werden: {error}",
             tab.id
@@ -275,6 +297,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             let _ = webview.close();
         }
         pages.loaded.remove(&id);
+        pages.filters.remove(&id);
     }
 
     let bounds = pages.bounds;
@@ -284,6 +307,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
 
         if !is_web_url(&tab.url) {
             // Startseite oder interne Seite: keine Webseite anzeigen.
+            pages.filters.remove(&tab.id);
             if pages.loaded.remove(&tab.id).is_some() {
                 if let Some(webview) = app.get_webview(&name) {
                     let _ = webview.close();
@@ -294,7 +318,9 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
 
         match pages.loaded.get(&tab.id).cloned() {
             None => {
-                create_page(app, &window, tab, bounds.unwrap_or_default());
+                let rules = shield_rules(app, &tab.url);
+                pages.filters.insert(tab.id.clone(), rules_id(&rules));
+                create_page(app, &window, tab, bounds.unwrap_or_default(), rules);
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
             }
             Some(last) if last != tab.url => {
@@ -304,6 +330,16 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
             }
             Some(_) => {}
+        }
+
+        // Shields-Regeln können sich durch Stufe, Seiten-Schalter oder Navigation ändern.
+        let rules = shield_rules(app, &tab.url);
+        let wanted = rules_id(&rules);
+        if pages.filters.get(&tab.id) != Some(&wanted) {
+            if let Some(webview) = app.get_webview(&name) {
+                install_shields(app, &webview, rules, None, true);
+            }
+            pages.filters.insert(tab.id.clone(), wanted);
         }
 
         if let Some(webview) = app.get_webview(&name) {
@@ -393,4 +429,69 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("Andromeda konnte nicht gestartet werden");
+}
+
+/// Regeln für die Seite `tab_url` laut aktuellem Shields-Zustand des Hosts.
+fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<(String, String)> {
+    let host_name = Url::parse(tab_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string));
+    let state = app.state::<AppState>();
+    let json = lock(&state.host).webkit_rules(host_name.as_deref())?;
+    Some((rules_digest(&json), json))
+}
+
+fn rules_id(rules: &Option<(String, String)>) -> String {
+    rules.as_ref().map(|(id, _)| id.clone()).unwrap_or_default()
+}
+
+/// Stabile Kennung (FNV-1a) – gleiche Regeln teilen sich eine gespeicherte Filterdatei.
+fn rules_digest(json: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in json.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("shields-{hash:016x}")
+}
+
+/// Setzt den Content-Blocker einer Seiten-Webview. Danach wird optional die Zielseite geladen
+/// bzw. die Seite neu geladen (wenn sich die Regeln bei laufender Seite ändern).
+#[cfg(target_os = "linux")]
+fn install_shields(
+    app: &AppHandle,
+    webview: &Webview,
+    rules: Option<(String, String)>,
+    then_load: Option<Url>,
+    reload: bool,
+) {
+    let store_dir = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join("shield-filters"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("andromeda-shield-filters"));
+    let after = webview.clone();
+    if let Err(error) = webview.with_webview(move |platform| {
+        let view = platform.inner();
+        webkit_filter::apply(&view, &store_dir, rules, move || {
+            if let Some(url) = then_load {
+                let _ = after.navigate(url);
+            } else if reload {
+                let _ = after.reload();
+            }
+        });
+    }) {
+        eprintln!("Shields konnten nicht installiert werden: {error}");
+    }
+}
+
+/// Windows/macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
+#[cfg(not(target_os = "linux"))]
+fn install_shields(
+    _app: &AppHandle,
+    _webview: &Webview,
+    _rules: Option<(String, String)>,
+    _then_load: Option<Url>,
+    _reload: bool,
+) {
 }

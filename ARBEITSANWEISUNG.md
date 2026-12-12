@@ -27,13 +27,20 @@ Stand zuletzt: alles grün. GUI-Test unter Linux: Xvfb :99 + dbus-run-session + 
 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1`. Externe Hosts sind in der Sandbox gesperrt → lokalen Server `python3 -m http.server 8099 --bind 127.0.0.1` nutzen.
 
 ## Verifiziert (Tauri, Linux)
-UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Geolocation verweigert; **Berechtigungsanfragen (Linux) werden aktiv abgelehnt** (`deny_permission_requests` in `native/desktop/src/lib.rs`, Handler im Test feuert nachweislich; Dep `webkit2gtk =3.1.0` nur unter Linux).
+UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Tracker-Unterressourcen werden blockiert und Seiten-Schalter wirkt, Geolocation verweigert; **Berechtigungsanfragen (Linux) werden aktiv abgelehnt** (`deny_permission_requests` in `native/desktop/src/lib.rs`, Handler im Test feuert nachweislich; Dep `webkit2gtk =3.1.0` nur unter Linux).
 ## Noch NICHT verifiziert
 Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware (Sandbox hat keine).
 
+## Shields nativ (Schritt 2, Linux erledigt)
+- `network-engine::ContentBlocker::webkit_rules(host)` erzeugt WebKit-Content-Blocker-JSON (eine Regel je Host; **keine Alternation `|` im Regex** – WebKit lehnt sie ab; Top-Level-Dokumente nie blockiert; Strikt = Drittanbieter script/document). `None` bei Aus/Seite deaktiviert. Tests in `network-engine`.
+- `Host::webkit_rules` reicht das durch. `native/webkit-filter` (nur Linux, `unsafe` über `webkit2gtk-sys`) speichert Regeln im `UserContentFilterStore` (App-Datenordner `shield-filters`) und fügt sie dem `UserContentManager` hinzu; cached je Kennung (FNV-Hash der Regeln).
+- `native/desktop/src/lib.rs`: Unter Linux startet jede Tab-Webview mit `about:blank`, lädt die Zielseite erst nach installiertem Filter (sonst Race bei ersten Anfragen). `sync_pages` vergleicht je Tab die Filterkennung und installiert + lädt bei Änderung neu. Fehler beim Filter → Warnung auf stderr, Seite bleibt ungefiltert (fail-open).
+- Live-Test: `/etc/hosts` `127.0.0.1 hotjar.com safe.test`, Server auf Port 80 + Testseite mit `<img>`/`<script>` von hotjar.com. Ergebnis: nur `safe.test` kam an; nach Aus-Schalter für die Seite kamen alle drei Anfragen. (Hosts-Eintrag danach entfernen!)
+- Bekannte Grenzen: Zähler bleibt 0; Windows/macOS ohne Filter; Strikt nutzt WebKits Drittanbieter-Definition.
+
 ## Nächste Schritte (Reihenfolge)
 1. ~~Berechtigungsanfragen ablehnen~~ **Linux erledigt.** Offen: Windows (WebView2 `PermissionRequested`) und macOS (WKUIDelegate) – TODO im Code.
-2. Shields für Unterressourcen nativ: WebKit-Content-Rules aus `network-engine`-Blockliste erzeugen (Linux/macOS), WebView2-Request-Filter (Windows); Zähler `blocked` an Host melden.
+2. ~~Shields für Unterressourcen~~ **Linux erledigt.** Offen: macOS (`WKContentRuleListStore`), Windows (WebView2 `WebResourceRequested`), Treffer-Zähler (z. B. per Content-Rule `notify` oder Skript-Hook).
 3. Privatmodus + Verschlüsselung von `session.json` (Verlauf liegt noch im Klartext).
 4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
 5. Lesezeichen/Verlauf/Downloads, Game-Mode-Durchsetzung, Tab-Sleeping real, Lizenz, Installer/Updater.
@@ -45,3 +52,4 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 
 ## Änderungslog
 - Schritt 1: Linux-Berechtigungssperre implementiert und im Live-Test bestätigt (Debug-Ausgabe danach entfernt).
+- Schritt 2: native Shields (Linux) implementiert, regex-Fehler (Alternation) gefunden und behoben, live verifiziert, Regeln in `network-engine` getestet.

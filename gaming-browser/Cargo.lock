@@ -54,6 +54,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "url",
+ "webkit-filter",
  "webkit2gtk",
 ]
 
@@ -1958,6 +1959,7 @@ name = "network-engine"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "url",
 ]
@@ -3827,6 +3829,14 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
+]
+
+[[package]]
+name = "webkit-filter"
+version = "0.1.0"
+dependencies = [
+ "webkit2gtk",
+ "webkit2gtk-sys",
 ]
 
 [[package]]

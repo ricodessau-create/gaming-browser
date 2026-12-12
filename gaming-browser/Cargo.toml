@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "native/browser-host",
   "native/desktop",
+    "native/webkit-filter",
   "crates/browser-core",
   "crates/game-engine",
   "crates/resource-manager",
@@ -36,6 +37,7 @@ url = "2"
 
 browser-core = { path = "crates/browser-core" }
 browser-host = { path = "native/browser-host" }
+webkit-filter = { path = "native/webkit-filter" }
 game-engine = { path = "crates/game-engine" }
 resource-manager = { path = "crates/resource-manager" }
 network-engine = { path = "crates/network-engine" }

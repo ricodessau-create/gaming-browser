@@ -44,6 +44,11 @@ impl Host {
         }
     }
 
+    /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen einer Seite.
+    pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
+        self.blocker.webkit_rules(first_party_host)
+    }
+
     pub fn handle(&mut self, command: Command) -> Response {
         match self.apply(command) {
             Ok(response) => response,

@@ -376,6 +376,62 @@ impl ContentBlocker {
         verdict
     }
 
+    /// Regeln im Format der WebKit-Content-Blocker (`WebKitUserContentFilter`) für Unterressourcen
+    /// einer Seite von `first_party_host`. `None`, wenn nichts blockiert werden soll
+    /// (Shields aus oder für diese Seite ausgeschaltet).
+    ///
+    /// Top-Level-Dokumente werden nie blockiert (das regelt die Navigationsrichtlinie).
+    /// Im strikten Modus kommen Drittanbieter-Skripte und -Frames dazu (WebKit
+    /// bestimmt „Drittanbieter“ selbst, etwas strenger als [`registrable_domain`]).
+    pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
+        if self.level == ShieldsLevel::Off {
+            return None;
+        }
+        if let Some(host) = first_party_host {
+            if !self.is_site_enabled(host) {
+                return None;
+            }
+        }
+
+        let mut hosts: Vec<&String> = self.blocked_hosts.iter().collect();
+        hosts.sort();
+
+        let mut rules: Vec<serde_json::Value> = hosts
+            .into_iter()
+            .map(|host| {
+                serde_json::json!({
+                    "trigger": {
+                        "url-filter": format!(
+                            "^[a-z]+://([^/:?#]*\\.)?{}[:/?#]",
+                            host.replace('.', "\\.")
+                        ),
+                        "resource-type": [
+                            "image", "style-sheet", "script", "font", "raw",
+                            "svg-document", "media", "popup", "ping", "fetch"
+                        ],
+                    },
+                    "action": { "type": "block" },
+                })
+            })
+            .collect();
+
+        if self.level == ShieldsLevel::Strict {
+            rules.push(serde_json::json!({
+                "trigger": {
+                    "url-filter": ".*",
+                    "resource-type": ["script", "document"],
+                    "load-type": ["third-party"],
+                },
+                "action": { "type": "block" },
+            }));
+        }
+
+        if rules.is_empty() {
+            return None;
+        }
+        serde_json::to_string(&rules).ok()
+    }
+
     fn host_is_listed(&self, host: &str) -> bool {
         let mut candidate = host;
 
@@ -439,6 +495,44 @@ pub fn registrable_domain(host: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn webkit_rules_follow_level_and_site_toggle() {
+        let mut blocker = ContentBlocker::default();
+        let rules = blocker
+            .webkit_rules(Some("poki.com"))
+            .expect("standard has rules");
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&rules).unwrap();
+        assert!(parsed.len() >= 10);
+        assert!(rules.contains("doubleclick"));
+        assert!(!rules.contains("third-party"));
+
+        blocker.set_level(ShieldsLevel::Strict);
+        let strict = blocker.webkit_rules(Some("poki.com")).unwrap();
+        assert!(strict.contains("third-party"));
+
+        blocker.set_site_enabled("poki.com", false);
+        assert!(blocker.webkit_rules(Some("poki.com")).is_none());
+        assert!(blocker.webkit_rules(Some("other.org")).is_some());
+
+        blocker.set_level(ShieldsLevel::Off);
+        assert!(blocker.webkit_rules(Some("other.org")).is_none());
+    }
+
+    #[test]
+    fn webkit_rule_regex_matches_host_and_subdomains_only() {
+        let blocker = ContentBlocker::default();
+        let rules = blocker.webkit_rules(None).unwrap();
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&rules).unwrap();
+        let filter = parsed
+            .iter()
+            .map(|rule| rule["trigger"]["url-filter"].as_str().unwrap())
+            .find(|f| f.contains("hotjar"))
+            .unwrap();
+        // Der Ausdruck muss als gültiges JSON-String-Escape ankommen: ein Backslash vor dem Punkt.
+        assert!(filter.contains("hotjar\\.com"), "{filter}");
+        assert!(filter.starts_with("^[a-z]+://"));
+    }
+
     use super::*;
 
     fn url(value: &str) -> Url {
