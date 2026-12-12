@@ -151,10 +151,25 @@ pub fn save(path: &Path, state: &BrowserState) -> Result<(), SessionError> {
     }
 
     let tmp_path = path.with_extension("tmp");
-    fs::write(&tmp_path, json)?;
+    write_private(&tmp_path, json.as_bytes())?;
     fs::rename(&tmp_path, path)?;
 
     Ok(())
+}
+
+/// Schreibt die Datei nur für den Besitzer lesbar (Verlauf ist privat).
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)
 }
 
 /// Lädt eine Sitzung. Fehlt die Datei, startet der Browser mit der Startseite.
@@ -218,6 +233,18 @@ mod tests {
 
         assert_eq!(state.tabs.len(), 1);
         assert_eq!(state.tabs[0].url, START_PAGE);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("andromeda-perm-{}", std::process::id()));
+        let path = dir.join("session.json");
+        save(&path, &BrowserState::default()).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

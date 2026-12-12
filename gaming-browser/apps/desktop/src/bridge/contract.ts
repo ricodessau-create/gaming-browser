@@ -21,6 +21,7 @@ export type Command =
   | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
+  | { type: "setPrivateMode"; payload: { enabled: boolean } }
   | {
       type: "evaluateRequest";
       payload: { url: string; sourceUrl: string; resource: string };
@@ -47,6 +48,7 @@ export type StateDto = {
   shieldsLevel: ShieldsLevel;
   searchEngine: SearchEngine;
   blockedCount: number;
+  privateMode: boolean;
   activeHost: string | null;
   activeSiteShieldsEnabled: boolean | null;
 };

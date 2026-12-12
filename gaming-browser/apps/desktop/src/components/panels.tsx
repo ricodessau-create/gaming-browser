@@ -145,6 +145,24 @@ export function SettingsPanel({ state, send }: PanelProps) {
           ))}
         </select>
       </label>
+
+      <div className="panel-field">
+        <span>Privatmodus</span>
+        <button
+          className={`toggle ${state.privateMode ? "enabled" : ""}`}
+          role="switch"
+          aria-checked={state.privateMode}
+          aria-label="Privatmodus umschalten"
+          onClick={() => void send({ type: "setPrivateMode", payload: { enabled: !state.privateMode } })}
+        >
+          <span />
+        </button>
+        <small>
+          {state.privateMode
+            ? "Aktiv: Sitzung und Verlauf werden nicht auf der Festplatte gespeichert."
+            : "Aus: Die Sitzung wird lokal gesichert (nur für dich lesbar)."}
+        </small>
+      </div>
     </div>
   );
 }

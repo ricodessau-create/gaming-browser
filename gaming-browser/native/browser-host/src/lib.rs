@@ -21,6 +21,8 @@ pub struct Host {
     search_engine: SearchEngine,
     edition: Edition,
     session_path: Option<PathBuf>,
+    /// Nur im Speicher; wird nie gesichert.
+    private_mode: bool,
 }
 
 impl Host {
@@ -41,6 +43,7 @@ impl Host {
             search_engine: SearchEngine::default(),
             edition,
             session_path,
+            private_mode: false,
         }
     }
 
@@ -145,6 +148,10 @@ impl Host {
                 self.game_mode.set_enabled(enabled);
             }
 
+            Command::SetPrivateMode { enabled } => {
+                self.private_mode = enabled;
+            }
+
             Command::SetShieldsLevel { level } => {
                 if !self.edition.allows(Feature::Shields) {
                     return Err("Shields sind in dieser Edition nicht verfügbar".into());
@@ -217,6 +224,9 @@ impl Host {
     }
 
     fn persist(&self) {
+        if self.private_mode {
+            return;
+        }
         if let Some(path) = &self.session_path {
             if self.edition.allows(Feature::SessionRestore) {
                 // Fehler beim Sichern dürfen den Browser nicht stören.
@@ -267,6 +277,7 @@ impl Host {
             shields_level: shields_to_dto(self.blocker.level()),
             search_engine: search_engine_to_dto(self.search_engine),
             blocked_count: self.blocker.blocked_count(),
+            private_mode: self.private_mode,
             active_site_shields_enabled: active_host
                 .as_deref()
                 .map(|host| self.blocker.is_site_enabled(host)),
@@ -509,6 +520,35 @@ mod tests {
 
         let closed = state_of(host.handle(Command::CloseTab { tab_id: second }));
         assert_eq!(closed.tabs.len(), 1);
+    }
+
+    #[test]
+    fn private_mode_writes_nothing_to_disk() {
+        let dir = std::env::temp_dir().join(format!("andromeda-private-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+
+        host.handle(Command::SetPrivateMode { enabled: true });
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://geheim.example/".into(),
+        });
+
+        assert!(state_of(host.handle(Command::GetState)).private_mode);
+        assert!(
+            !path.exists(),
+            "im Privatmodus darf keine Sitzungsdatei entstehen"
+        );
+
+        host.handle(Command::SetPrivateMode { enabled: false });
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://normal.example/".into(),
+        });
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

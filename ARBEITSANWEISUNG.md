@@ -38,10 +38,15 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - Live-Test: `/etc/hosts` `127.0.0.1 hotjar.com safe.test`, Server auf Port 80 + Testseite mit `<img>`/`<script>` von hotjar.com. Ergebnis: nur `safe.test` kam an; nach Aus-Schalter für die Seite kamen alle drei Anfragen. (Hosts-Eintrag danach entfernen!)
 - Bekannte Grenzen: Zähler bleibt 0; Windows/macOS ohne Filter; Strikt nutzt WebKits Drittanbieter-Definition.
 
+## Datenschutz Schritt 3 (teilweise erledigt)
+- `session-manager::save` schreibt `session.json` nur für den Besitzer (Unix `0600`, Test `session_file_is_owner_only`).
+- **Privatmodus**: `Command::SetPrivateMode{enabled}` (Rust `ipc-contract` + `bridge/contract.ts`), `StateDto.privateMode`; `Host.private_mode` (nur im Speicher). Aktiv → `persist()` schreibt nichts (Test `private_mode_writes_nothing_to_disk`). UI: Schalter im `SettingsPanel`.
+- **Grenzen / offen:** Webview-Cookies/Cache/Verlauf der Engine (WebKit-Datenordner) sind NICHT privat – echter Privatmodus braucht eine nicht-persistente Datenablage (WebKit: `WebsiteDataManager::new_ephemeral`, Tauri: `WebviewBuilder::incognito(true)` für neu erstellte Tab-Webviews prüfen). Die Sitzungsdatei ist noch **unverschlüsselt** (nur Dateirechte). Kein „Browserdaten löschen“-Befehl.
+
 ## Nächste Schritte (Reihenfolge)
 1. ~~Berechtigungsanfragen ablehnen~~ **Linux erledigt.** Offen: Windows (WebView2 `PermissionRequested`) und macOS (WKUIDelegate) – TODO im Code.
 2. ~~Shields für Unterressourcen~~ **Linux erledigt.** Offen: macOS (`WKContentRuleListStore`), Windows (WebView2 `WebResourceRequested`), Treffer-Zähler (z. B. per Content-Rule `notify` oder Skript-Hook).
-3. Privatmodus + Verschlüsselung von `session.json` (Verlauf liegt noch im Klartext).
+3. **Teilweise erledigt** (siehe oben). Offen: Privatmodus für Webview-Daten (`incognito`), „Browserdaten löschen“, Verschlüsselung von `session.json` (Schlüssel im OS-Schlüsselbund, z. B. Crate `keyring`).
 4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
 5. Lesezeichen/Verlauf/Downloads, Game-Mode-Durchsetzung, Tab-Sleeping real, Lizenz, Installer/Updater.
 
@@ -53,3 +58,4 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 ## Änderungslog
 - Schritt 1: Linux-Berechtigungssperre implementiert und im Live-Test bestätigt (Debug-Ausgabe danach entfernt).
 - Schritt 2: native Shields (Linux) implementiert, regex-Fehler (Alternation) gefunden und behoben, live verifiziert, Regeln in `network-engine` getestet.
+- Schritt 3a: Dateirechte 0600 für Sitzungsdatei, Privatmodus (Host + UI) mit Tests.

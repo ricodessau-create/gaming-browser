@@ -79,6 +79,10 @@ pub enum Command {
     SetSearchEngine {
         engine: SearchEngineDto,
     },
+    /// Privatmodus: Es wird nichts auf die Festplatte geschrieben (keine Sitzung, kein Verlauf).
+    SetPrivateMode {
+        enabled: bool,
+    },
     /// Eine Netzwerkanfrage einer Seite bewerten (Werbe-/Tracker-Blocker).
     EvaluateRequest {
         url: String,
@@ -112,6 +116,7 @@ pub struct StateDto {
     pub shields_level: ShieldsLevelDto,
     pub search_engine: SearchEngineDto,
     pub blocked_count: u64,
+    pub private_mode: bool,
     /// Host der aktiven Seite (nur bei Webseiten).
     pub active_host: Option<String>,
     /// Ob Shields auf der aktiven Seite an sind (nur bei Webseiten).
