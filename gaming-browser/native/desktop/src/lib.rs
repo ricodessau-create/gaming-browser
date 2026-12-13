@@ -45,6 +45,8 @@ struct Pages {
     loaded: HashMap<String, String>,
     /// Tab-ID → Kennung des aktuell installierten Shields-Filters (`""` = keiner).
     filters: HashMap<String, String>,
+    /// Ob die vorhandenen Seiten-Webviews im Privatmodus (nicht persistent) erzeugt wurden.
+    private_mode: bool,
 }
 
 struct AppState {
@@ -79,6 +81,16 @@ fn apply(app: &AppHandle, command: Command) -> Response {
 fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)>) -> Response {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
+    if matches!(command, Command::ClearBrowsingData) {
+        // Cookies, Cache und lokale Daten der Engine löschen (die Webviews teilen sich den Speicher).
+        if let Some(webview) = app.get_webview(UI_LABEL) {
+            let _ = webview.clear_all_browsing_data();
+        }
+    }
+    let reload_tab = match &command {
+        Command::Reload { tab_id } => Some(tab_id.clone()),
+        _ => None,
+    };
 
     if let Some((tab_id, url)) = loaded {
         lock(&state.pages).loaded.insert(tab_id, url);
@@ -96,6 +108,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
 
     if let Some(snapshot) = snapshot {
         sync_pages(app, &snapshot);
+        if let Some(webview) = reload_tab.and_then(|id| app.get_webview(&page_label(&id))) {
+            let _ = webview.reload();
+        }
         let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
     }
 
@@ -172,6 +187,7 @@ fn create_page(
     tab: &TabDto,
     bounds: Bounds,
     rules: Option<(String, String)>,
+    private_mode: bool,
 ) {
     let Ok(url) = tab.url.parse::<Url>() else {
         return;
@@ -195,6 +211,7 @@ fn create_page(
     };
 
     let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
+        .incognito(private_mode)
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
         .on_page_load(move |_webview, payload| {
             if matches!(payload.event(), PageLoadEvent::Finished)
@@ -284,6 +301,19 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
     let state = app.state::<AppState>();
     let mut pages = lock(&state.pages);
 
+    // Beim Wechsel des Privatmodus werden alle Seiten neu aufgebaut: Cookies, Cache und
+    // Verlauf der Engine dürfen nicht zwischen privatem und normalem Surfen wechseln.
+    if pages.private_mode != snapshot.private_mode {
+        for id in pages.loaded.keys() {
+            if let Some(webview) = app.get_webview(&page_label(id)) {
+                let _ = webview.close();
+            }
+        }
+        pages.loaded.clear();
+        pages.filters.clear();
+        pages.private_mode = snapshot.private_mode;
+    }
+
     let live: HashSet<&str> = snapshot.tabs.iter().map(|tab| tab.id.as_str()).collect();
     let stale: Vec<String> = pages
         .loaded
@@ -320,7 +350,14 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             None => {
                 let rules = shield_rules(app, &tab.url);
                 pages.filters.insert(tab.id.clone(), rules_id(&rules));
-                create_page(app, &window, tab, bounds.unwrap_or_default(), rules);
+                create_page(
+                    app,
+                    &window,
+                    tab,
+                    bounds.unwrap_or_default(),
+                    rules,
+                    snapshot.private_mode,
+                );
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
             }
             Some(last) if last != tab.url => {

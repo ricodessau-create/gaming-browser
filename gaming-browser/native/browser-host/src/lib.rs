@@ -129,6 +129,17 @@ impl Host {
                     .map_err(|e| e.to_string())?;
             }
 
+            Command::ClearBrowsingData => {
+                self.state = BrowserState::default();
+                if let Some(path) = &self.session_path {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+
+            Command::Reload { tab_id } => {
+                parse_id(&tab_id)?;
+            }
+
             Command::SetPinned { tab_id, pinned } => {
                 self.state
                     .set_pinned(parse_id(&tab_id)?, pinned)
@@ -549,6 +560,47 @@ mod tests {
         });
         assert!(path.exists());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clear_browsing_data_resets_tabs_and_deletes_session_file() {
+        let dir = std::env::temp_dir().join(format!("andromeda-clear-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://vertraulich.example/".into(),
+        });
+        host.handle(Command::CreateTab { url: None });
+        assert!(path.exists());
+
+        let state = state_of(host.handle(Command::ClearBrowsingData));
+        assert_eq!(state.tabs.len(), 1);
+        assert!(!state.tabs[0].url.contains("vertraulich"));
+        assert!(
+            !path.exists()
+                || !std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("vertraulich")
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reload_validates_tab_id() {
+        let mut host = host();
+        assert!(matches!(
+            host.handle(Command::Reload {
+                tab_id: "kaputt".into()
+            }),
+            Response::Error { .. }
+        ));
+        let id = active_id(&mut host);
+        assert!(matches!(
+            host.handle(Command::Reload { tab_id: id }),
+            Response::State(_)
+        ));
     }
 
     #[test]

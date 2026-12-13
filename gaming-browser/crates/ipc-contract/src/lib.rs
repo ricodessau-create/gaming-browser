@@ -58,6 +58,13 @@ pub enum Command {
         title: String,
         success: bool,
     },
+    /// Seite neu laden (die native Webview führt das aus; der Host prüft nur die ID).
+    Reload {
+        tab_id: String,
+    },
+    /// Löscht Tabs, Verlauf und die gespeicherte Sitzung; die Engine-Daten (Cookies, Cache)
+    /// löscht die native Hülle.
+    ClearBrowsingData,
     SetPinned {
         tab_id: String,
         pinned: bool,

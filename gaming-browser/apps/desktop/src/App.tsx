@@ -136,6 +136,10 @@ export default function App() {
 
   function reload() {
     if (!activeTab || onStartPage) return;
+    if (isTauri) {
+      void send({ type: "reload", payload: { tabId: activeTab.id } });
+      return;
+    }
     setReloadCount((count) => count + 1);
   }
 

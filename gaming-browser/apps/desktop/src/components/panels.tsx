@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { Command, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 
@@ -163,6 +164,32 @@ export function SettingsPanel({ state, send }: PanelProps) {
             : "Aus: Die Sitzung wird lokal gesichert (nur für dich lesbar)."}
         </small>
       </div>
+
+      <ClearDataButton send={send} />
+    </div>
+  );
+}
+
+function ClearDataButton({ send }: Pick<PanelProps, "send">) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="panel-field">
+      <span>Browserdaten</span>
+      <button
+        className={`panel-button ${confirming ? "danger" : ""}`}
+        onClick={() => {
+          if (!confirming) {
+            setConfirming(true);
+            return;
+          }
+          setConfirming(false);
+          void send({ type: "clearBrowsingData" });
+        }}
+        onBlur={() => setConfirming(false)}
+      >
+        {confirming ? "Wirklich löschen?" : "Alles löschen"}
+      </button>
+      <small>Löscht Tabs, Verlauf, Cookies, Cache und die gespeicherte Sitzung.</small>
     </div>
   );
 }

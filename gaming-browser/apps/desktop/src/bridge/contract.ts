@@ -20,6 +20,8 @@ export type Command =
   | { type: "setGameMode"; payload: { enabled: boolean } }
   | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
+  | { type: "clearBrowsingData" }
+  | { type: "reload"; payload: { tabId: string } }
   | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
   | { type: "setPrivateMode"; payload: { enabled: boolean } }
   | {

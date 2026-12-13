@@ -1112,3 +1112,23 @@ input:focus-visible {
   min-height: 0;
   background: #0b1021;
 }
+
+/* Einstellungen: lesbare Auswahlfelder und Aktions-Schaltflächen */
+.panel select {
+  color-scheme: dark;
+  background: #121629;
+  color: #e8eaf6;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.panel-button {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8eaf6;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.panel-button:hover { background: rgba(255, 255, 255, 0.14); }
+.panel-button.danger { background: #8b1d2c; border-color: #c2384a; }
