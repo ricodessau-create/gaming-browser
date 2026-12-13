@@ -1132,3 +1132,16 @@ input:focus-visible {
 }
 .panel-button:hover { background: rgba(255, 255, 255, 0.14); }
 .panel-button.danger { background: #8b1d2c; border-color: #c2384a; }
+
+/* Verlauf / Lesezeichen */
+.library-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 480px; overflow-y: auto; }
+.library-list li { display: flex; align-items: center; gap: 4px; }
+.library-link {
+  flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit;
+  padding: 6px 8px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column;
+}
+.library-link:hover { background: rgba(255, 255, 255, 0.08); }
+.library-title, .library-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-url { font-size: 11px; opacity: 0.6; }
+.library-remove { background: none; border: 0; color: inherit; opacity: 0.6; cursor: pointer; padding: 4px; }
+.library-remove:hover { opacity: 1; }

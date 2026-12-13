@@ -47,11 +47,17 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - UI-Fix: Auswahlfeld in Einstellungen war unleserbar (weiß auf hell) → dunkles Styling.
 - **Offen:** Verschlüsselung von `session.json` (Schlüssel im OS-Schlüsselbund, z. B. Crate `keyring`; in der Sandbox kein Schlüsselbund → nur per Trait testen). Privatmodus-Tabs werden beim Neustart nicht wiederhergestellt (gewollt).
 
+## Verlauf und Lesezeichen (Schritt 4, erledigt)
+- Neue Crate `crates/library` (`Library`: `record_visit`, `toggle_bookmark`, `remove_*`, `clear_history`, `save`/`load`). Nur http(s), Zugangsdaten und Fragment werden aus der URL entfernt, Limits 5000 Verlauf / 2000 Lesezeichen, Datei `library.json` neben `session.json` mit `0600`, geladene Einträge werden erneut geprüft. 8 Tests.
+- Host: Verlauf wird bei `FinishLoading{success:true}` aufgezeichnet, **nie im Privatmodus**; Lesezeichen/Verlauf werden im Privatmodus nicht auf die Platte geschrieben. `ClearBrowsingData` löscht den Verlauf (auch auf der Platte), **Lesezeichen bleiben**. Neue Befehle: `toggleBookmark`, `removeBookmark`, `removeHistoryEntry`, `clearHistory`, `getLibrary` (Antwort `Response::Library`). `StateDto.activeBookmarked` und `libraryRevision` (UI lädt die Liste bei Änderung neu).
+- UI: Stern in der Adressleiste, Seitenleisten-Einträge „Verlauf“/„Lesezeichen“ öffnen `LibraryPanel` (Klick öffnet im aktiven Tab, X entfernt, „Leeren“). Live verifiziert inkl. Datei und Rechte `600`.
+- Offen: Verlauf-Suche/Gruppierung nach Datum, Lesezeichen-Ordner, Import/Export (z. B. HTML wie Firefox/Chrome), Downloads-Panel, Ressourcenmonitor-Panel (weiterhin deaktiviert).
+
 ## Nächste Schritte (Reihenfolge)
 1. ~~Berechtigungsanfragen ablehnen~~ **Linux erledigt.** Offen: Windows (WebView2 `PermissionRequested`) und macOS (WKUIDelegate) – TODO im Code.
 2. ~~Shields für Unterressourcen~~ **Linux erledigt.** Offen: macOS (`WKContentRuleListStore`), Windows (WebView2 `WebResourceRequested`), Treffer-Zähler (z. B. per Content-Rule `notify` oder Skript-Hook).
 3. **Erledigt** außer Verschlüsselung von `session.json` (siehe oben).
-4a. UI-Politur/Lücken: Verlauf, Lesezeichen, Downloads sind in der Seitenleiste noch deaktiviert („Folgt“); Verlauf müsste dann auch im Privatmodus ausgespart bleiben.
+4. ~~Verlauf/Lesezeichen~~ **erledigt**. Weiter: Downloads (Panel + sichere Ablage), Treffer-Zähler Shields, Adressleisten-Vorschläge aus Verlauf/Lesezeichen, Lesezeichen-Import/Export.
 4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
 5. Lesezeichen/Verlauf/Downloads, Game-Mode-Durchsetzung, Tab-Sleeping real, Lizenz, Installer/Updater.
 
@@ -65,3 +71,4 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Schritt 2: native Shields (Linux) implementiert, regex-Fehler (Alternation) gefunden und behoben, live verifiziert, Regeln in `network-engine` getestet.
 - Schritt 3a: Dateirechte 0600 für Sitzungsdatei, Privatmodus (Host + UI) mit Tests.
 - Schritt 3b: Privatmodus jetzt auch für Webview-Daten (incognito), Neuladen repariert, „Browserdaten löschen“, Select-Styling, Tests.
+- Schritt 4: Verlauf + Lesezeichen (Crate `library`, Host-Befehle, UI), live getestet.

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Bookmark, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
-import type { Command, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+import { sendCommand } from "../bridge/transport";
 
 type PanelProps = {
   state: StateDto;
@@ -190,6 +192,77 @@ function ClearDataButton({ send }: Pick<PanelProps, "send">) {
         {confirming ? "Wirklich löschen?" : "Alles löschen"}
       </button>
       <small>Löscht Tabs, Verlauf, Cookies, Cache und die gespeicherte Sitzung.</small>
+    </div>
+  );
+}
+
+/** Verlauf und Lesezeichen: Liste aus dem Host, Klick öffnet die Seite im aktiven Tab. */
+export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "history" | "bookmarks" }) {
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void sendCommand({ type: "getLibrary" })
+      .then((response) => {
+        if (cancelled || response.type !== "library") return;
+        setHistory(response.payload.history);
+        setBookmarks(response.payload.bookmarks);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [state.libraryRevision]);
+
+  const open = (url: string) => {
+    if (!state.activeTabId) return;
+    void send({ type: "navigate", payload: { tabId: state.activeTabId, input: url } });
+  };
+
+  const isHistory = kind === "history";
+  const items = isHistory ? history.slice(0, 200) : bookmarks;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        {isHistory ? <History size={16} /> : <Bookmark size={16} />}
+        <strong>{isHistory ? "Verlauf" : "Lesezeichen"}</strong>
+        {isHistory && history.length > 0 && (
+          <button className="panel-button" onClick={() => void send({ type: "clearHistory" })}>
+            <Trash2 size={13} /> Leeren
+          </button>
+        )}
+      </div>
+      {state.privateMode && isHistory && (
+        <small>Privatmodus aktiv: neue Seiten werden nicht im Verlauf gespeichert.</small>
+      )}
+      {items.length === 0 && (
+        <small>{isHistory ? "Noch keine besuchten Seiten." : "Noch keine Lesezeichen. Stern in der Adressleiste setzen."}</small>
+      )}
+      <ul className="library-list">
+        {items.map((item) => (
+          <li key={item.id}>
+            <button className="library-link" onClick={() => open(item.url)} title={item.url}>
+              <span className="library-title">{item.title}</span>
+              <span className="library-url">{item.url}</span>
+            </button>
+            <button
+              className="library-remove"
+              aria-label="Entfernen"
+              onClick={() =>
+                void send(
+                  isHistory
+                    ? { type: "removeHistoryEntry", payload: { id: item.id } }
+                    : { type: "removeBookmark", payload: { id: item.id } }
+                )
+              }
+            >
+              <X size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

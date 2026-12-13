@@ -62,6 +62,19 @@ pub enum Command {
     Reload {
         tab_id: String,
     },
+    /// Lesezeichen für die Seite des Tabs setzen bzw. entfernen.
+    ToggleBookmark {
+        tab_id: String,
+    },
+    RemoveBookmark {
+        id: String,
+    },
+    RemoveHistoryEntry {
+        id: String,
+    },
+    ClearHistory,
+    /// Verlauf und Lesezeichen abrufen (Antwort: `library`).
+    GetLibrary,
     /// Löscht Tabs, Verlauf und die gespeicherte Sitzung; die Engine-Daten (Cookies, Cache)
     /// löscht die native Hülle.
     ClearBrowsingData,
@@ -100,6 +113,23 @@ pub enum Command {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HistoryItemDto {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub visited_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookmarkDto {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TabDto {
     pub id: String,
     pub title: String,
@@ -124,6 +154,10 @@ pub struct StateDto {
     pub search_engine: SearchEngineDto,
     pub blocked_count: u64,
     pub private_mode: bool,
+    /// Ob die Seite des aktiven Tabs ein Lesezeichen ist.
+    pub active_bookmarked: bool,
+    /// Zähler, der bei jeder Änderung an Verlauf/Lesezeichen steigt (UI lädt dann neu).
+    pub library_revision: u64,
     /// Host der aktiven Seite (nur bei Webseiten).
     pub active_host: Option<String>,
     /// Ob Shields auf der aktiven Seite an sind (nur bei Webseiten).
@@ -139,6 +173,10 @@ pub struct StateDto {
 )]
 pub enum Response {
     State(StateDto),
+    Library {
+        history: Vec<HistoryItemDto>,
+        bookmarks: Vec<BookmarkDto>,
+    },
     Verdict {
         allowed: bool,
         reason: Option<String>,

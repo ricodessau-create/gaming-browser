@@ -21,6 +21,11 @@ export type Command =
   | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "clearBrowsingData" }
+  | { type: "toggleBookmark"; payload: { tabId: string } }
+  | { type: "removeBookmark"; payload: { id: string } }
+  | { type: "removeHistoryEntry"; payload: { id: string } }
+  | { type: "clearHistory" }
+  | { type: "getLibrary" }
   | { type: "reload"; payload: { tabId: string } }
   | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
   | { type: "setPrivateMode"; payload: { enabled: boolean } }
@@ -51,12 +56,18 @@ export type StateDto = {
   searchEngine: SearchEngine;
   blockedCount: number;
   privateMode: boolean;
+  activeBookmarked: boolean;
+  libraryRevision: number;
   activeHost: string | null;
   activeSiteShieldsEnabled: boolean | null;
 };
 
+export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
+export type BookmarkItem = { id: string; title: string; url: string };
+
 export type Response =
   | { type: "state"; payload: StateDto }
+  | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
   | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
   | { type: "error"; payload: { message: string } };
 

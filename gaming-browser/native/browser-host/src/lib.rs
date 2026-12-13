@@ -5,7 +5,11 @@ use std::path::PathBuf;
 
 use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
-use ipc_contract::{Command, Response, SearchEngineDto, ShieldsLevelDto, StateDto, TabDto};
+use ipc_contract::{
+    BookmarkDto, Command, HistoryItemDto, Response, SearchEngineDto, ShieldsLevelDto, StateDto,
+    TabDto,
+};
+use library::Library;
 use licensing::{Edition, Feature};
 use network_engine::{
     BlockReason, ContentBlocker, NavTarget, ResourceType, SearchEngine, ShieldsLevel, Verdict,
@@ -23,6 +27,9 @@ pub struct Host {
     session_path: Option<PathBuf>,
     /// Nur im Speicher; wird nie gesichert.
     private_mode: bool,
+    library: Library,
+    library_path: Option<PathBuf>,
+    library_revision: u64,
 }
 
 impl Host {
@@ -36,6 +43,14 @@ impl Host {
             _ => BrowserState::default(),
         };
 
+        let library_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("library.json"));
+        let library = library_path
+            .as_deref()
+            .and_then(|path| Library::load(path).ok())
+            .unwrap_or_default();
+
         Self {
             state,
             blocker: ContentBlocker::default(),
@@ -44,6 +59,9 @@ impl Host {
             edition,
             session_path,
             private_mode: false,
+            library,
+            library_path,
+            library_revision: 0,
         }
     }
 
@@ -124,13 +142,85 @@ impl Host {
                 title,
                 success,
             } => {
+                let id = parse_id(&tab_id)?;
                 self.state
-                    .finish_loading(parse_id(&tab_id)?, title, success)
+                    .finish_loading(id, title, success)
                     .map_err(|e| e.to_string())?;
+                // Verlauf: nur erfolgreiche Seiten und nie im Privatmodus.
+                if success && !self.private_mode {
+                    if let Ok(tab) = self.state.tab(id) {
+                        let (url, title) = (tab.url.clone(), tab.title.clone());
+                        self.library.record_visit(&url, &title, now_secs());
+                        self.library_changed();
+                    }
+                }
+            }
+
+            Command::ToggleBookmark { tab_id } => {
+                let tab = self
+                    .state
+                    .tab(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+                let (url, title) = (tab.url.clone(), tab.title.clone());
+                self.library
+                    .toggle_bookmark(&url, &title, now_secs())
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::RemoveBookmark { id } => {
+                self.library
+                    .remove_bookmark(&id)
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::RemoveHistoryEntry { id } => {
+                self.library
+                    .remove_history(&id)
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::ClearHistory => {
+                self.library.clear_history();
+                self.library_changed();
+            }
+
+            Command::GetLibrary => {
+                return Ok(Response::Library {
+                    history: self
+                        .library
+                        .history()
+                        .iter()
+                        .map(|entry| HistoryItemDto {
+                            id: entry.id.clone(),
+                            title: entry.title.clone(),
+                            url: entry.url.clone(),
+                            visited_at: entry.visited_at,
+                        })
+                        .collect(),
+                    bookmarks: self
+                        .library
+                        .bookmarks()
+                        .iter()
+                        .map(|bookmark| BookmarkDto {
+                            id: bookmark.id.clone(),
+                            title: bookmark.title.clone(),
+                            url: bookmark.url.clone(),
+                        })
+                        .collect(),
+                });
             }
 
             Command::ClearBrowsingData => {
                 self.state = BrowserState::default();
+                self.library.clear_history();
+                self.library_revision += 1;
+                if let Some(path) = &self.library_path {
+                    // Löschen gilt auch im Privatmodus für das, was bereits auf der Platte liegt.
+                    let _ = self.library.save(path);
+                }
                 if let Some(path) = &self.session_path {
                     let _ = std::fs::remove_file(path);
                 }
@@ -234,6 +324,18 @@ impl Host {
         })
     }
 
+    /// Verlauf/Lesezeichen wurden geändert: Zähler erhöhen und (außer im Privatmodus) sichern.
+    fn library_changed(&mut self) {
+        self.library_revision += 1;
+        if self.private_mode {
+            return;
+        }
+        if let Some(path) = &self.library_path {
+            // Fehler beim Sichern dürfen den Browser nicht stören.
+            let _ = self.library.save(path);
+        }
+    }
+
     fn persist(&self) {
         if self.private_mode {
             return;
@@ -289,12 +391,25 @@ impl Host {
             search_engine: search_engine_to_dto(self.search_engine),
             blocked_count: self.blocker.blocked_count(),
             private_mode: self.private_mode,
+            active_bookmarked: self
+                .state
+                .active_tab()
+                .map(|tab| self.library.is_bookmarked(&tab.url))
+                .unwrap_or(false),
+            library_revision: self.library_revision,
             active_site_shields_enabled: active_host
                 .as_deref()
                 .map(|host| self.blocker.is_site_enabled(host)),
             active_host,
         })
     }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 fn parse_id(value: &str) -> Result<Uuid, String> {
@@ -601,6 +716,122 @@ mod tests {
             host.handle(Command::Reload { tab_id: id }),
             Response::State(_)
         ));
+    }
+
+    fn library_of(
+        response: Response,
+    ) -> (
+        Vec<ipc_contract::HistoryItemDto>,
+        Vec<ipc_contract::BookmarkDto>,
+    ) {
+        match response {
+            Response::Library { history, bookmarks } => (history, bookmarks),
+            other => panic!("Bibliothek erwartet, bekam {other:?}"),
+        }
+    }
+
+    fn visit(host: &mut Host, url: &str, title: &str) -> String {
+        let id = active_id(host);
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: url.into(),
+        });
+        host.handle(Command::FinishLoading {
+            tab_id: id.clone(),
+            title: title.into(),
+            success: true,
+        });
+        id
+    }
+
+    #[test]
+    fn history_and_bookmarks_flow_over_ipc() {
+        let mut host = host();
+        let id = visit(&mut host, "https://a.example/", "Seite A");
+
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].title, "Seite A");
+        assert!(bookmarks.is_empty());
+        assert!(!state_of(host.handle(Command::GetState)).active_bookmarked);
+
+        let revision = state_of(host.handle(Command::GetState)).library_revision;
+        host.handle(Command::ToggleBookmark { tab_id: id.clone() });
+        let state = state_of(host.handle(Command::GetState));
+        assert!(state.active_bookmarked);
+        assert!(state.library_revision > revision);
+
+        let (_, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!(bookmarks[0].url, "https://a.example/");
+        host.handle(Command::RemoveBookmark {
+            id: bookmarks[0].id.clone(),
+        });
+        assert!(!state_of(host.handle(Command::GetState)).active_bookmarked);
+
+        let (history, _) = library_of(host.handle(Command::GetLibrary));
+        host.handle(Command::RemoveHistoryEntry {
+            id: history[0].id.clone(),
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+        assert!(matches!(
+            host.handle(Command::RemoveHistoryEntry { id: "nein".into() }),
+            Response::Error { .. }
+        ));
+    }
+
+    #[test]
+    fn failed_loads_and_start_page_are_not_recorded() {
+        let mut host = host();
+        let id = active_id(&mut host);
+        // Startseite (andromeda://start) wird nie gespeichert.
+        host.handle(Command::FinishLoading {
+            tab_id: id.clone(),
+            title: "Start".into(),
+            success: true,
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+
+        // Gescheiterte Ladevorgänge ebenso wenig.
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "https://kaputt.example/".into(),
+        });
+        host.handle(Command::FinishLoading {
+            tab_id: id,
+            title: "x".into(),
+            success: false,
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+    }
+
+    #[test]
+    fn private_mode_records_no_history_and_writes_no_library_file() {
+        let dir = std::env::temp_dir().join(format!("andromeda-privlib-{}", Uuid::new_v4()));
+        let mut host = Host::new(Some(dir.join("session.json")), Edition::default());
+        host.handle(Command::SetPrivateMode { enabled: true });
+        visit(&mut host, "https://geheim.example/", "Geheim");
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+        assert!(!dir.join("library.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn library_survives_restart_and_clear_data_wipes_history_but_keeps_bookmarks() {
+        let dir = std::env::temp_dir().join(format!("andromeda-lib-restart-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let id = visit(&mut host, "https://a.example/", "A");
+        host.handle(Command::ToggleBookmark { tab_id: id });
+
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!((history.len(), bookmarks.len()), (1, 1));
+
+        host.handle(Command::ClearBrowsingData);
+        let mut host = Host::new(Some(path), Edition::default());
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!((history.len(), bookmarks.len()), (0, 1));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

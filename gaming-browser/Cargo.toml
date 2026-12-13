@@ -9,6 +9,7 @@ members = [
   "crates/resource-manager",
   "crates/network-engine",
   "crates/licensing",
+    "crates/library",
   "crates/session-manager",
   "crates/ipc-contract"
 ]
@@ -42,5 +43,6 @@ game-engine = { path = "crates/game-engine" }
 resource-manager = { path = "crates/resource-manager" }
 network-engine = { path = "crates/network-engine" }
 licensing = { path = "crates/licensing" }
+library = { path = "crates/library" }
 session-manager = { path = "crates/session-manager" }
 ipc-contract = { path = "crates/ipc-contract" }

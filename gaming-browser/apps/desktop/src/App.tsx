@@ -24,12 +24,12 @@ import {
   Zap
 } from "lucide-react";
 import { START_PAGE, type TabDto } from "./bridge/contract";
-import { GamePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { GamePanel, LibraryPanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
 import { isTauri } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
-type PanelName = "shields" | "game" | "settings";
+type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks";
 
 function isWebUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://");
@@ -290,8 +290,14 @@ export default function App() {
           >
             <Gamepad2 size={17} />
           </button>
-          <button className="toolbar-button" aria-label="Lesezeichen" disabled title="Folgt">
-            <Bookmark size={17} />
+          <button
+            className={`toolbar-button ${state.activeBookmarked ? "active" : ""}`}
+            aria-label={state.activeBookmarked ? "Lesezeichen entfernen" : "Lesezeichen setzen"}
+            title={state.activeBookmarked ? "Lesezeichen entfernen" : "Lesezeichen setzen"}
+            disabled={!activeTab || onStartPage}
+            onClick={() => activeTab && void send({ type: "toggleBookmark", payload: { tabId: activeTab.id } })}
+          >
+            <Bookmark size={17} fill={state.activeBookmarked ? "currentColor" : "none"} />
           </button>
           <button className="toolbar-button" aria-label="Downloads" disabled title="Folgt">
             <Download size={17} />
@@ -311,11 +317,11 @@ export default function App() {
                 <Home size={17} />
                 <span>Startseite</span>
               </button>
-              <button className="sidebar-item" disabled title="Folgt">
+              <button className="sidebar-item" onClick={() => togglePanel("history")}>
                 <History size={17} />
                 <span>Verlauf</span>
               </button>
-              <button className="sidebar-item" disabled title="Folgt">
+              <button className="sidebar-item" onClick={() => togglePanel("bookmarks")}>
                 <Bookmark size={17} />
                 <span>Lesezeichen</span>
               </button>
@@ -396,6 +402,9 @@ export default function App() {
               {panel === "shields" && <ShieldsPanel state={state} send={send} />}
               {panel === "game" && <GamePanel state={state} send={send} />}
               {panel === "settings" && <SettingsPanel state={state} send={send} />}
+              {(panel === "history" || panel === "bookmarks") && (
+                <LibraryPanel kind={panel} state={state} send={send} />
+              )}
             </div>
           )}
 

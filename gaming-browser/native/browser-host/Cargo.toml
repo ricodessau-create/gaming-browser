@@ -22,6 +22,7 @@ browser-core.workspace = true
 game-engine.workspace = true
 ipc-contract.workspace = true
 licensing.workspace = true
+library.workspace = true
 network-engine.workspace = true
 resource-manager.workspace = true
 session-manager.workspace = true
