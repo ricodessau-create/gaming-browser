@@ -1,5 +1,7 @@
 # Andromeda Browser
 
+> **Offene Aufgaben und Übergabe an die nächste KI/Entwickler: [ARBEITSANWEISUNG.md](ARBEITSANWEISUNG.md)**
+
 **Surfe. Spiele. Gewinne.** – ein Gaming-Browser mit Rust-Kern und React-Oberfläche.
 
 Code liegt in [`gaming-browser/`](gaming-browser/).

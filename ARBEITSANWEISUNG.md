@@ -4,6 +4,31 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeits
 Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
 
+## ⚠️ Noch zu erledigen (Stand: aktuell, nach Schritt 4)
+
+Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
+
+**Sicherheit & Datenschutz**
+- [ ] `session.json` und `library.json` verschlüsseln (Schlüssel im OS-Schlüsselbund, z. B. Crate `keyring`; in der Sandbox gibt es keinen Schlüsselbund → hinter einem Trait testen).
+- [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
+- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – nur Linux ist fertig.
+- [ ] Shields-Zähler „blockiert“ (bleibt 0, WebKit meldet keine Treffer): z. B. Content-Rule `notify`/Skript-Hook.
+- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker, große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
+- [ ] Filter-Fehler: aktuell „fail-open“ (Seite lädt ungefiltert, nur Warnung) – überlegen, ob für Strikt „fail-closed“ gelten soll.
+
+**Funktionen**
+- [ ] Downloads (Panel, sichere Ablage, Dateityp-Warnungen) – Seitenleiste „Downloads“ ist noch deaktiviert.
+- [ ] Adressleisten-Vorschläge aus Verlauf/Lesezeichen; Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML).
+- [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
+- [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
+- [ ] Installer/Auto-Update, Windows/macOS-Builds und -Tests (bisher nur Linux/WebKitGTK getestet).
+
+**Noch nicht live verifiziert (Tauri):** Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen, Sitzungswiederherstellung nach Neustart, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware.
+
+**Git:** Arbeit liegt auf `claude/andromeda-core` (PR #2), `main` ist noch unverändert, bis PR #2 gemergt wird (Merge nur auf ausdrückliche Anweisung von Rico). PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
+
+Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
@@ -53,13 +78,8 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - UI: Stern in der Adressleiste, Seitenleisten-Einträge „Verlauf“/„Lesezeichen“ öffnen `LibraryPanel` (Klick öffnet im aktiven Tab, X entfernt, „Leeren“). Live verifiziert inkl. Datei und Rechte `600`.
 - Offen: Verlauf-Suche/Gruppierung nach Datum, Lesezeichen-Ordner, Import/Export (z. B. HTML wie Firefox/Chrome), Downloads-Panel, Ressourcenmonitor-Panel (weiterhin deaktiviert).
 
-## Nächste Schritte (Reihenfolge)
-1. ~~Berechtigungsanfragen ablehnen~~ **Linux erledigt.** Offen: Windows (WebView2 `PermissionRequested`) und macOS (WKUIDelegate) – TODO im Code.
-2. ~~Shields für Unterressourcen~~ **Linux erledigt.** Offen: macOS (`WKContentRuleListStore`), Windows (WebView2 `WebResourceRequested`), Treffer-Zähler (z. B. per Content-Rule `notify` oder Skript-Hook).
-3. **Erledigt** außer Verschlüsselung von `session.json` (siehe oben).
-4. ~~Verlauf/Lesezeichen~~ **erledigt**. Weiter: Downloads (Panel + sichere Ablage), Treffer-Zähler Shields, Adressleisten-Vorschläge aus Verlauf/Lesezeichen, Lesezeichen-Import/Export.
-4. Fingerprinting-Schutz, Cookie-Banner-Blocker, EasyList laden.
-5. Lesezeichen/Verlauf/Downloads, Game-Mode-Durchsetzung, Tab-Sleeping real, Lizenz, Installer/Updater.
+## Nächste Schritte
+Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
 ## Git-Regeln
 Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
