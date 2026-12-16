@@ -2,11 +2,15 @@
 resolver = "2"
 members = [
   "native/browser-host",
+  "native/desktop",
+    "native/webkit-filter",
   "crates/browser-core",
   "crates/game-engine",
   "crates/resource-manager",
   "crates/network-engine",
   "crates/licensing",
+    "crates/library",
+    "crates/downloads",
   "crates/session-manager",
   "crates/ipc-contract"
 ]
@@ -32,3 +36,15 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 tracing = "0.1"
 url = "2"
+
+browser-core = { path = "crates/browser-core" }
+browser-host = { path = "native/browser-host" }
+webkit-filter = { path = "native/webkit-filter" }
+game-engine = { path = "crates/game-engine" }
+resource-manager = { path = "crates/resource-manager" }
+network-engine = { path = "crates/network-engine" }
+licensing = { path = "crates/licensing" }
+library = { path = "crates/library" }
+downloads = { path = "crates/downloads" }
+session-manager = { path = "crates/session-manager" }
+ipc-contract = { path = "crates/ipc-contract" }

@@ -1,0 +1,102 @@
+# Arbeitsanweisung für die nächste KI / den nächsten Entwickler
+
+Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeitsbranch `claude/andromeda-core`, NIE direkt auf `main`).
+Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
+Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
+
+## ⚠️ Noch zu erledigen (Stand: aktuell, nach Schritt 4)
+
+Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
+
+**Sicherheit & Datenschutz**
+- [ ] `session.json` und `library.json` verschlüsseln (Schlüssel im OS-Schlüsselbund, z. B. Crate `keyring`; in der Sandbox gibt es keinen Schlüsselbund → hinter einem Trait testen).
+- [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
+- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – nur Linux ist fertig.
+- [ ] Shields-Zähler „blockiert“ (bleibt 0, WebKit meldet keine Treffer): z. B. Content-Rule `notify`/Skript-Hook.
+- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker, große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
+- [ ] Filter-Fehler: aktuell „fail-open“ (Seite lädt ungefiltert, nur Warnung) – überlegen, ob für Strikt „fail-closed“ gelten soll.
+
+**Funktionen**
+- [ ] Downloads: Fortschrittsanzeige, „Datei im Ordner zeigen“, Abbrechen, Nachfrage bei gefährlichen Typen (Grundfunktion + Warnung sind fertig, siehe unten).
+- [ ] Adressleisten-Vorschläge aus Verlauf/Lesezeichen; Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML).
+- [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
+- [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
+- [ ] Installer/Auto-Update, Windows/macOS-Builds und -Tests (bisher nur Linux/WebKitGTK getestet).
+
+**Noch nicht live verifiziert (Tauri):** Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen, Sitzungswiederherstellung nach Neustart, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware.
+
+**Git:** Arbeit liegt auf `claude/andromeda-core` (PR #2), `main` ist noch unverändert, bis PR #2 gemergt wird (Merge nur auf ausdrückliche Anweisung von Rico). PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
+
+Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
+
+## Struktur
+- Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
+- Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
+- UI: `apps/desktop/src` (`App.tsx`, `bridge/{contract,transport}.ts`, `hooks/{useHost,usePageViewport}.ts`).
+- IPC-Vertrag: Rust `ipc-contract` ↔ TS `bridge/contract.ts` (serde `tag=type`, `content=payload`, camelCase) – beide Seiten immer gemeinsam ändern.
+
+## Architektur Tauri (`native/desktop/src/lib.rs`)
+- Fenster `main`, Webview `ui` (React) + pro Web-Tab Webview `tab-<uuid>` (`window.add_child`).
+- `Host` hinter `Mutex` = einzige Wahrheit. `apply()` führt Befehl aus → `sync_pages()` → Event `host-state` an `ui`.
+- Webview-Callbacks (`on_navigation`, `on_page_load`, Titel, `on_new_window`) in eigenen Threads (Deadlock-Gefahr).
+- Sicherheit: ACL in `build.rs` + `capabilities/ui.json` (nur Webview `ui` darf `host_command`, `set_page_bounds`); strikte CSP in `tauri.conf.json`. Test bestätigt: Webseite bekommt `not allowed`.
+
+## Prüfen (alles muss grün sein vor jedem Commit)
+```
+cd gaming-browser
+cargo fmt --all && cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+npx tsc --noEmit && npm run lint && npm run build
+```
+Stand zuletzt: alles grün. GUI-Test unter Linux: Xvfb :99 + dbus-run-session + `target/debug/andromeda`, Env nur im Test:
+`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1`. Externe Hosts sind in der Sandbox gesperrt → lokalen Server `python3 -m http.server 8099 --bind 127.0.0.1` nutzen.
+
+## Verifiziert (Tauri, Linux)
+UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Tracker-Unterressourcen werden blockiert und Seiten-Schalter wirkt, Geolocation verweigert; **Berechtigungsanfragen (Linux) werden aktiv abgelehnt** (`deny_permission_requests` in `native/desktop/src/lib.rs`, Handler im Test feuert nachweislich; Dep `webkit2gtk =3.1.0` nur unter Linux).
+## Noch NICHT verifiziert
+Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware (Sandbox hat keine).
+
+## Shields nativ (Schritt 2, Linux erledigt)
+- `network-engine::ContentBlocker::webkit_rules(host)` erzeugt WebKit-Content-Blocker-JSON (eine Regel je Host; **keine Alternation `|` im Regex** – WebKit lehnt sie ab; Top-Level-Dokumente nie blockiert; Strikt = Drittanbieter script/document). `None` bei Aus/Seite deaktiviert. Tests in `network-engine`.
+- `Host::webkit_rules` reicht das durch. `native/webkit-filter` (nur Linux, `unsafe` über `webkit2gtk-sys`) speichert Regeln im `UserContentFilterStore` (App-Datenordner `shield-filters`) und fügt sie dem `UserContentManager` hinzu; cached je Kennung (FNV-Hash der Regeln).
+- `native/desktop/src/lib.rs`: Unter Linux startet jede Tab-Webview mit `about:blank`, lädt die Zielseite erst nach installiertem Filter (sonst Race bei ersten Anfragen). `sync_pages` vergleicht je Tab die Filterkennung und installiert + lädt bei Änderung neu. Fehler beim Filter → Warnung auf stderr, Seite bleibt ungefiltert (fail-open).
+- Live-Test: `/etc/hosts` `127.0.0.1 hotjar.com safe.test`, Server auf Port 80 + Testseite mit `<img>`/`<script>` von hotjar.com. Ergebnis: nur `safe.test` kam an; nach Aus-Schalter für die Seite kamen alle drei Anfragen. (Hosts-Eintrag danach entfernen!)
+- Bekannte Grenzen: Zähler bleibt 0; Windows/macOS ohne Filter; Strikt nutzt WebKits Drittanbieter-Definition.
+
+## Datenschutz Schritt 3 (erledigt bis auf Verschlüsselung)
+- `session-manager::save` schreibt `session.json` nur für den Besitzer (Unix `0600`).
+- **Privatmodus**: `Command::SetPrivateMode`, `StateDto.privateMode`, Host schreibt dann nichts (`persist()` früh zurück). Desktop: `sync_pages` baut bei Wechsel alle Seiten-Webviews neu (`WebviewBuilder::incognito(private)`), Cookies/Cache sind getrennt (live verifiziert: privat = leerer Cookie-Speicher, nach Ausschalten wieder der normale). Offene Tabs laden dabei neu.
+- **Neuladen** (`Command::Reload`): vorher wirkungslos in Tauri (nur iframe-Neuaufbau)! Jetzt ruft `apply_with` `webview.reload()`. Live verifiziert (Server sieht Anfrage).
+- **Browserdaten löschen** (`Command::ClearBrowsingData`): Host setzt Tabs zurück + löscht `session.json`; Desktop ruft `clear_all_browsing_data()` (Cookies/Cache). UI: Zwei-Klick-Schaltfläche in den Einstellungen. Live verifiziert (Cookie danach weg, Tab „Neuer Tab").
+- **WICHTIG zum Testen:** Tauri bettet `dist/` zur Compile-Zeit ein → nach UI-Änderungen erst `npm run build`, dann `cargo build -p andromeda-desktop` (sonst läuft die alte UI).
+- UI-Fix: Auswahlfeld in Einstellungen war unleserbar (weiß auf hell) → dunkles Styling.
+- **Offen:** Verschlüsselung von `session.json` (Schlüssel im OS-Schlüsselbund, z. B. Crate `keyring`; in der Sandbox kein Schlüsselbund → nur per Trait testen). Privatmodus-Tabs werden beim Neustart nicht wiederhergestellt (gewollt).
+
+## Verlauf und Lesezeichen (Schritt 4, erledigt)
+- Neue Crate `crates/library` (`Library`: `record_visit`, `toggle_bookmark`, `remove_*`, `clear_history`, `save`/`load`). Nur http(s), Zugangsdaten und Fragment werden aus der URL entfernt, Limits 5000 Verlauf / 2000 Lesezeichen, Datei `library.json` neben `session.json` mit `0600`, geladene Einträge werden erneut geprüft. 8 Tests.
+- Host: Verlauf wird bei `FinishLoading{success:true}` aufgezeichnet, **nie im Privatmodus**; Lesezeichen/Verlauf werden im Privatmodus nicht auf die Platte geschrieben. `ClearBrowsingData` löscht den Verlauf (auch auf der Platte), **Lesezeichen bleiben**. Neue Befehle: `toggleBookmark`, `removeBookmark`, `removeHistoryEntry`, `clearHistory`, `getLibrary` (Antwort `Response::Library`). `StateDto.activeBookmarked` und `libraryRevision` (UI lädt die Liste bei Änderung neu).
+- UI: Stern in der Adressleiste, Seitenleisten-Einträge „Verlauf“/„Lesezeichen“ öffnen `LibraryPanel` (Klick öffnet im aktiven Tab, X entfernt, „Leeren“). Live verifiziert inkl. Datei und Rechte `600`.
+- Offen: Verlauf-Suche/Gruppierung nach Datum, Lesezeichen-Ordner, Import/Export (z. B. HTML wie Firefox/Chrome), Downloads-Panel, Ressourcenmonitor-Panel (weiterhin deaktiviert).
+
+## Downloads (Schritt 5, erledigt)
+- Neue Crate `crates/downloads`: `is_allowed_source` (nur http/https), `sanitize_file_name` (Pfadteile, Steuerzeichen, RTL-Override, Windows-Gerätenamen, Länge), `is_dangerous` (Doppelendungen wie `foto.jpg.exe`), `unique_path` (nie überschreiben). 4 Tests.
+- Host: `begin_download`/`finish_download` (bewusst **nicht** als IPC-Befehl, damit die UI nichts vortäuschen kann), `StateDto.downloads` (nur im Speicher, max. 100, bei „Alles löschen“ geleert), Befehle `removeDownload`, `clearDownloads`. UI: `DownloadsPanel`, Warnhinweis bei gefährlichen Typen.
+- Desktop: `handle_download` + `download_directory` (System-Downloadordner, sonst `<AppData>/downloads`).
+- **WICHTIG (Sicherheitslücke gefunden und geschlossen):** wry registriert standardmäßig einen Download-Handler, der **jeden** Download erlaubt (`download_started_handler: Some(|_,_| true)`). Unter Linux entscheidet der **zuerst registrierte** Handler des gemeinsamen `WebContext` für alle Webviews – das ist die **UI-Webview**. Darum muss `.on_download(...)` auch am UI-WebviewBuilder hängen (siehe `run()`), sonst greifen die Regeln nicht und Dateien landen z. B. im Arbeitsverzeichnis. Nach Änderungen an Webview-Erzeugung immer mit einem Server testen, der `Content-Disposition: attachment; filename="../../evil.exe"` sendet (Datei muss bereinigt im Download-Ordner landen, nie im cwd).
+- Offen: Windows/macOS ungetestet; Dateien werden mit Standardrechten gespeichert; keine Fortschrittsanzeige; kein Abbrechen.
+
+## Nächste Schritte
+Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
+
+## Git-Regeln
+Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
+`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` und `Claude-Session: https://claude.ai/code/session_01UDLWGx2MVfV2hq17PLSxWA`.
+Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
+
+## Änderungslog
+- Schritt 1: Linux-Berechtigungssperre implementiert und im Live-Test bestätigt (Debug-Ausgabe danach entfernt).
+- Schritt 2: native Shields (Linux) implementiert, regex-Fehler (Alternation) gefunden und behoben, live verifiziert, Regeln in `network-engine` getestet.
+- Schritt 3a: Dateirechte 0600 für Sitzungsdatei, Privatmodus (Host + UI) mit Tests.
+- Schritt 3b: Privatmodus jetzt auch für Webview-Daten (incognito), Neuladen repariert, „Browserdaten löschen“, Select-Styling, Tests.
+- Schritt 4: Verlauf + Lesezeichen (Crate `library`, Host-Befehle, UI), live getestet.
+- Schritt 5: Downloads (Crate `downloads`, Host, Panel, Warnung); Lücke „wry erlaubt jeden Download“ geschlossen.

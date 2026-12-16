@@ -1,0 +1,939 @@
+#![forbid(unsafe_code)]
+//! Browser-Host: verbindet alle Crates und beantwortet IPC-Befehle der Oberfläche.
+
+use std::path::PathBuf;
+
+use browser_core::{BrowserState, NavigationState};
+use game_engine::{GameModeController, GameModeProfile};
+use ipc_contract::{
+    BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, Response,
+    SearchEngineDto, ShieldsLevelDto, StateDto, TabDto,
+};
+use library::Library;
+use licensing::{Edition, Feature};
+use network_engine::{
+    BlockReason, ContentBlocker, NavTarget, ResourceType, SearchEngine, ShieldsLevel, Verdict,
+    resolve_input, strip_tracking_params, upgrade_to_https,
+};
+use url::Url;
+use uuid::Uuid;
+
+pub struct Host {
+    state: BrowserState,
+    blocker: ContentBlocker,
+    game_mode: GameModeController,
+    search_engine: SearchEngine,
+    edition: Edition,
+    session_path: Option<PathBuf>,
+    /// Nur im Speicher; wird nie gesichert.
+    private_mode: bool,
+    library: Library,
+    library_path: Option<PathBuf>,
+    library_revision: u64,
+    downloads: Vec<DownloadDto>,
+}
+
+impl Host {
+    /// Neuer Host. Mit `session_path` wird die Sitzung geladen und nach
+    /// jeder Änderung gespeichert.
+    pub fn new(session_path: Option<PathBuf>, edition: Edition) -> Self {
+        let state = match &session_path {
+            Some(path) if edition.allows(Feature::SessionRestore) => {
+                session_manager::load(path).unwrap_or_default()
+            }
+            _ => BrowserState::default(),
+        };
+
+        let library_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("library.json"));
+        let library = library_path
+            .as_deref()
+            .and_then(|path| Library::load(path).ok())
+            .unwrap_or_default();
+
+        Self {
+            state,
+            blocker: ContentBlocker::default(),
+            game_mode: GameModeController::new(GameModeProfile::default()),
+            search_engine: SearchEngine::default(),
+            edition,
+            session_path,
+            private_mode: false,
+            library,
+            library_path,
+            library_revision: 0,
+            downloads: Vec::new(),
+        }
+    }
+
+    /// Beginnt einen Download: prüft die Quelle und bereinigt den Dateinamen. `None` = ablehnen.
+    /// Gibt `(Kennung, sicherer Dateiname)` zurück. Nicht über IPC erreichbar, damit die
+    /// Oberfläche keine Downloads vortäuschen kann.
+    pub fn begin_download(&mut self, url: &Url, suggested_name: &str) -> Option<(String, String)> {
+        if !downloads::is_allowed_source(url) {
+            return None;
+        }
+        let file_name = downloads::sanitize_file_name(suggested_name);
+        let id = Uuid::new_v4().to_string();
+        self.downloads.insert(
+            0,
+            DownloadDto {
+                id: id.clone(),
+                dangerous: downloads::is_dangerous(&file_name),
+                file_name: file_name.clone(),
+                url: url.to_string(),
+                status: DownloadStatusDto::InProgress,
+            },
+        );
+        self.downloads.truncate(100);
+        Some((id, file_name))
+    }
+
+    /// Meldet das Ende eines Downloads (`file_name` ist der endgültige Name, falls bekannt).
+    pub fn finish_download(&mut self, id: &str, success: bool, file_name: Option<String>) {
+        if let Some(entry) = self.downloads.iter_mut().find(|entry| entry.id == id) {
+            entry.status = if success {
+                DownloadStatusDto::Done
+            } else {
+                DownloadStatusDto::Failed
+            };
+            if let Some(name) = file_name {
+                entry.dangerous = downloads::is_dangerous(&name);
+                entry.file_name = name;
+            }
+        }
+    }
+
+    /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen einer Seite.
+    pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
+        self.blocker.webkit_rules(first_party_host)
+    }
+
+    pub fn handle(&mut self, command: Command) -> Response {
+        match self.apply(command) {
+            Ok(response) => response,
+            Err(message) => Response::Error { message },
+        }
+    }
+
+    fn apply(&mut self, command: Command) -> Result<Response, String> {
+        match command {
+            Command::GetState => return Ok(self.snapshot()),
+
+            Command::EvaluateRequest {
+                url,
+                source_url,
+                resource,
+            } => {
+                return self.evaluate_request(&url, &source_url, &resource);
+            }
+
+            Command::CreateTab { url } => {
+                let target = match url {
+                    Some(input) => self.resolve(&input),
+                    None => NavTarget::Internal(browser_core::START_PAGE.to_string()),
+                };
+                let id = self.state.create_tab(target.as_string());
+                self.observe(&target);
+                self.state.activate_tab(id).map_err(|e| e.to_string())?;
+            }
+
+            Command::CloseTab { tab_id } => {
+                self.state
+                    .close_tab(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::ActivateTab { tab_id } => {
+                let id = parse_id(&tab_id)?;
+                self.state.activate_tab(id).map_err(|e| e.to_string())?;
+                let url = self.state.tab(id).map_err(|e| e.to_string())?.url.clone();
+                if let Ok(parsed) = Url::parse(&url) {
+                    self.game_mode.observe_navigation(&parsed);
+                }
+            }
+
+            Command::Navigate { tab_id, input } => {
+                let id = parse_id(&tab_id)?;
+                let target = self.resolve(&input);
+                self.state
+                    .navigate(id, target.as_string())
+                    .map_err(|e| e.to_string())?;
+                if self.state.active_tab_id == Some(id) {
+                    self.observe(&target);
+                }
+            }
+
+            Command::GoBack { tab_id } => {
+                self.state
+                    .go_back(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::GoForward { tab_id } => {
+                self.state
+                    .go_forward(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::FinishLoading {
+                tab_id,
+                title,
+                success,
+            } => {
+                let id = parse_id(&tab_id)?;
+                self.state
+                    .finish_loading(id, title, success)
+                    .map_err(|e| e.to_string())?;
+                // Verlauf: nur erfolgreiche Seiten und nie im Privatmodus.
+                if success && !self.private_mode {
+                    if let Ok(tab) = self.state.tab(id) {
+                        let (url, title) = (tab.url.clone(), tab.title.clone());
+                        self.library.record_visit(&url, &title, now_secs());
+                        self.library_changed();
+                    }
+                }
+            }
+
+            Command::ToggleBookmark { tab_id } => {
+                let tab = self
+                    .state
+                    .tab(parse_id(&tab_id)?)
+                    .map_err(|e| e.to_string())?;
+                let (url, title) = (tab.url.clone(), tab.title.clone());
+                self.library
+                    .toggle_bookmark(&url, &title, now_secs())
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::RemoveBookmark { id } => {
+                self.library
+                    .remove_bookmark(&id)
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::RemoveHistoryEntry { id } => {
+                self.library
+                    .remove_history(&id)
+                    .map_err(|e| e.to_string())?;
+                self.library_changed();
+            }
+
+            Command::ClearHistory => {
+                self.library.clear_history();
+                self.library_changed();
+            }
+
+            Command::GetLibrary => {
+                return Ok(Response::Library {
+                    history: self
+                        .library
+                        .history()
+                        .iter()
+                        .map(|entry| HistoryItemDto {
+                            id: entry.id.clone(),
+                            title: entry.title.clone(),
+                            url: entry.url.clone(),
+                            visited_at: entry.visited_at,
+                        })
+                        .collect(),
+                    bookmarks: self
+                        .library
+                        .bookmarks()
+                        .iter()
+                        .map(|bookmark| BookmarkDto {
+                            id: bookmark.id.clone(),
+                            title: bookmark.title.clone(),
+                            url: bookmark.url.clone(),
+                        })
+                        .collect(),
+                });
+            }
+
+            Command::RemoveDownload { id } => {
+                self.downloads.retain(|entry| entry.id != id);
+            }
+
+            Command::ClearDownloads => {
+                self.downloads
+                    .retain(|entry| entry.status == DownloadStatusDto::InProgress);
+            }
+
+            Command::ClearBrowsingData => {
+                self.downloads.clear();
+                self.state = BrowserState::default();
+                self.library.clear_history();
+                self.library_revision += 1;
+                if let Some(path) = &self.library_path {
+                    // Löschen gilt auch im Privatmodus für das, was bereits auf der Platte liegt.
+                    let _ = self.library.save(path);
+                }
+                if let Some(path) = &self.session_path {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+
+            Command::Reload { tab_id } => {
+                parse_id(&tab_id)?;
+            }
+
+            Command::SetPinned { tab_id, pinned } => {
+                self.state
+                    .set_pinned(parse_id(&tab_id)?, pinned)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::SetMuted { tab_id, muted } => {
+                self.state
+                    .set_muted(parse_id(&tab_id)?, muted)
+                    .map_err(|e| e.to_string())?;
+            }
+
+            Command::SetGameMode { enabled } => {
+                if !self.edition.allows(Feature::GameMode) {
+                    return Err("Game Mode ist in dieser Edition nicht verfügbar".into());
+                }
+                self.game_mode.set_enabled(enabled);
+            }
+
+            Command::SetPrivateMode { enabled } => {
+                self.private_mode = enabled;
+            }
+
+            Command::SetShieldsLevel { level } => {
+                if !self.edition.allows(Feature::Shields) {
+                    return Err("Shields sind in dieser Edition nicht verfügbar".into());
+                }
+                self.blocker.set_level(shields_from_dto(level));
+            }
+
+            Command::SetSiteShields { host, enabled } => {
+                self.blocker.set_site_enabled(&host, enabled);
+            }
+
+            Command::SetSearchEngine { engine } => {
+                self.search_engine = search_engine_from_dto(engine);
+            }
+        }
+
+        self.state.set_game_mode(self.game_mode.is_enabled());
+        self.persist();
+
+        Ok(self.snapshot())
+    }
+
+    fn resolve(&self, input: &str) -> NavTarget {
+        match resolve_input(input, self.search_engine) {
+            NavTarget::Web(url) => NavTarget::Web(upgrade_to_https(&strip_tracking_params(&url))),
+            other => other,
+        }
+    }
+
+    fn observe(&mut self, target: &NavTarget) {
+        if let NavTarget::Web(url) = target {
+            self.game_mode.observe_navigation(url);
+        } else if let NavTarget::Internal(_) = target {
+            // Interne Seiten sind nie Spieleseiten: automatisch aktivierten Modus beenden.
+            if let Ok(start) = Url::parse("https://andromeda.invalid/") {
+                self.game_mode.observe_navigation(&start);
+            }
+        }
+    }
+
+    fn evaluate_request(
+        &mut self,
+        url: &str,
+        source_url: &str,
+        resource: &str,
+    ) -> Result<Response, String> {
+        let request = Url::parse(url).map_err(|e| format!("Ungültige Anfrage-URL: {e}"))?;
+        let source = Url::parse(source_url).map_err(|e| format!("Ungültige Quell-URL: {e}"))?;
+
+        let verdict = self
+            .blocker
+            .check(&request, &source, parse_resource(resource));
+
+        Ok(match verdict {
+            Verdict::Allow => Response::Verdict {
+                allowed: true,
+                reason: None,
+            },
+            Verdict::Block(reason) => Response::Verdict {
+                allowed: false,
+                reason: Some(
+                    match reason {
+                        BlockReason::Listed => "listed",
+                        BlockReason::ThirdParty => "thirdParty",
+                    }
+                    .to_string(),
+                ),
+            },
+        })
+    }
+
+    /// Verlauf/Lesezeichen wurden geändert: Zähler erhöhen und (außer im Privatmodus) sichern.
+    fn library_changed(&mut self) {
+        self.library_revision += 1;
+        if self.private_mode {
+            return;
+        }
+        if let Some(path) = &self.library_path {
+            // Fehler beim Sichern dürfen den Browser nicht stören.
+            let _ = self.library.save(path);
+        }
+    }
+
+    fn persist(&self) {
+        if self.private_mode {
+            return;
+        }
+        if let Some(path) = &self.session_path {
+            if self.edition.allows(Feature::SessionRestore) {
+                // Fehler beim Sichern dürfen den Browser nicht stören.
+                let _ = session_manager::save(path, &self.state);
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Response {
+        let policy = self.game_mode.resource_policy();
+        let active_host = self
+            .state
+            .active_tab()
+            .ok()
+            .and_then(|tab| Url::parse(&tab.url).ok())
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+            .and_then(|url| url.host_str().map(str::to_string));
+
+        Response::State(StateDto {
+            tabs: self
+                .state
+                .tabs
+                .iter()
+                .map(|tab| TabDto {
+                    id: tab.id.to_string(),
+                    title: tab.title.clone(),
+                    url: tab.url.clone(),
+                    is_active: tab.is_active,
+                    is_pinned: tab.is_pinned,
+                    is_muted: tab.is_muted,
+                    can_go_back: tab.can_go_back,
+                    can_go_forward: tab.can_go_forward,
+                    is_loading: tab.navigation_state == NavigationState::Loading,
+                })
+                .collect(),
+            active_tab_id: self.state.active_tab_id.map(|id| id.to_string()),
+            game_mode_enabled: self.game_mode.is_enabled(),
+            game_ram_limit_mb: if self.game_mode.is_enabled() {
+                policy.memory_limit_mb
+            } else {
+                None
+            },
+            game_cpu_limit_percent: if self.game_mode.is_enabled() {
+                policy.cpu_limit_percent
+            } else {
+                None
+            },
+            shields_level: shields_to_dto(self.blocker.level()),
+            search_engine: search_engine_to_dto(self.search_engine),
+            blocked_count: self.blocker.blocked_count(),
+            private_mode: self.private_mode,
+            active_bookmarked: self
+                .state
+                .active_tab()
+                .map(|tab| self.library.is_bookmarked(&tab.url))
+                .unwrap_or(false),
+            library_revision: self.library_revision,
+            downloads: self.downloads.clone(),
+            active_site_shields_enabled: active_host
+                .as_deref()
+                .map(|host| self.blocker.is_site_enabled(host)),
+            active_host,
+        })
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn parse_id(value: &str) -> Result<Uuid, String> {
+    Uuid::parse_str(value).map_err(|_| format!("Ungültige Tab-ID: {value}"))
+}
+
+fn parse_resource(value: &str) -> ResourceType {
+    match value {
+        "document" => ResourceType::Document,
+        "script" => ResourceType::Script,
+        "image" => ResourceType::Image,
+        "stylesheet" => ResourceType::Stylesheet,
+        "subdocument" => ResourceType::Subdocument,
+        "xhr" => ResourceType::Xhr,
+        _ => ResourceType::Other,
+    }
+}
+
+fn shields_from_dto(level: ShieldsLevelDto) -> ShieldsLevel {
+    match level {
+        ShieldsLevelDto::Off => ShieldsLevel::Off,
+        ShieldsLevelDto::Standard => ShieldsLevel::Standard,
+        ShieldsLevelDto::Strict => ShieldsLevel::Strict,
+    }
+}
+
+fn shields_to_dto(level: ShieldsLevel) -> ShieldsLevelDto {
+    match level {
+        ShieldsLevel::Off => ShieldsLevelDto::Off,
+        ShieldsLevel::Standard => ShieldsLevelDto::Standard,
+        ShieldsLevel::Strict => ShieldsLevelDto::Strict,
+    }
+}
+
+fn search_engine_from_dto(engine: SearchEngineDto) -> SearchEngine {
+    match engine {
+        SearchEngineDto::DuckDuckGo => SearchEngine::DuckDuckGo,
+        SearchEngineDto::Brave => SearchEngine::Brave,
+        SearchEngineDto::Google => SearchEngine::Google,
+        SearchEngineDto::Bing => SearchEngine::Bing,
+    }
+}
+
+fn search_engine_to_dto(engine: SearchEngine) -> SearchEngineDto {
+    match engine {
+        SearchEngine::DuckDuckGo => SearchEngineDto::DuckDuckGo,
+        SearchEngine::Brave => SearchEngineDto::Brave,
+        SearchEngine::Google => SearchEngineDto::Google,
+        SearchEngine::Bing => SearchEngineDto::Bing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_of(response: Response) -> StateDto {
+        match response {
+            Response::State(state) => state,
+            other => panic!("State erwartet, bekam {other:?}"),
+        }
+    }
+
+    fn host() -> Host {
+        Host::new(None, Edition::Free)
+    }
+
+    fn active_id(host: &mut Host) -> String {
+        state_of(host.handle(Command::GetState))
+            .active_tab_id
+            .unwrap()
+    }
+
+    #[test]
+    fn navigate_resolves_cleans_and_upgrades() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "http://shop.test/p?id=1&utm_source=ad".into(),
+        }));
+
+        assert_eq!(state.tabs[0].url, "https://shop.test/p?id=1");
+        assert!(state.tabs[0].is_loading);
+    }
+
+    #[test]
+    fn plain_text_navigates_to_selected_search_engine() {
+        let mut host = host();
+        host.handle(Command::SetSearchEngine {
+            engine: SearchEngineDto::Brave,
+        });
+        let id = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "rust lernen".into(),
+        }));
+
+        assert!(
+            state.tabs[0]
+                .url
+                .starts_with("https://search.brave.com/search?q=")
+        );
+    }
+
+    #[test]
+    fn game_site_enables_game_mode_automatically() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let on = state_of(host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "poki.com".into(),
+        }));
+        assert!(on.game_mode_enabled);
+        assert_eq!(on.game_ram_limit_mb, Some(4096));
+
+        let off = state_of(host.handle(Command::Navigate {
+            tab_id: id,
+            input: "example.com".into(),
+        }));
+        assert!(!off.game_mode_enabled);
+        assert_eq!(off.game_ram_limit_mb, None);
+    }
+
+    #[test]
+    fn requests_are_blocked_and_counted() {
+        let mut host = host();
+
+        let response = host.handle(Command::EvaluateRequest {
+            url: "https://ads.doubleclick.net/x.js".into(),
+            source_url: "https://news.test/".into(),
+            resource: "script".into(),
+        });
+
+        assert_eq!(
+            response,
+            Response::Verdict {
+                allowed: false,
+                reason: Some("listed".into())
+            }
+        );
+        assert_eq!(state_of(host.handle(Command::GetState)).blocked_count, 1);
+    }
+
+    #[test]
+    fn shields_can_be_disabled_per_site() {
+        let mut host = host();
+        host.handle(Command::SetSiteShields {
+            host: "news.test".into(),
+            enabled: false,
+        });
+
+        let response = host.handle(Command::EvaluateRequest {
+            url: "https://doubleclick.net/x.js".into(),
+            source_url: "https://news.test/".into(),
+            resource: "script".into(),
+        });
+
+        assert_eq!(
+            response,
+            Response::Verdict {
+                allowed: true,
+                reason: None
+            }
+        );
+    }
+
+    #[test]
+    fn state_reports_active_host_and_site_shields() {
+        let mut host = host();
+        let id = active_id(&mut host);
+
+        let start = state_of(host.handle(Command::GetState));
+        assert_eq!(start.active_host, None);
+        assert_eq!(start.active_site_shields_enabled, None);
+
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://www.news.test/a".into(),
+        });
+        host.handle(Command::SetSiteShields {
+            host: "www.news.test".into(),
+            enabled: false,
+        });
+        let state = state_of(host.handle(Command::GetState));
+
+        assert_eq!(state.active_host.as_deref(), Some("www.news.test"));
+        assert_eq!(state.active_site_shields_enabled, Some(false));
+    }
+
+    #[test]
+    fn invalid_ids_and_urls_yield_errors() {
+        let mut host = host();
+
+        assert!(matches!(
+            host.handle(Command::CloseTab {
+                tab_id: "kaputt".into()
+            }),
+            Response::Error { .. }
+        ));
+        assert!(matches!(
+            host.handle(Command::EvaluateRequest {
+                url: "kein url".into(),
+                source_url: "https://a.test".into(),
+                resource: "script".into(),
+            }),
+            Response::Error { .. }
+        ));
+    }
+
+    #[test]
+    fn tab_lifecycle_and_history_over_ipc() {
+        let mut host = host();
+        let first = active_id(&mut host);
+
+        let state = state_of(host.handle(Command::CreateTab {
+            url: Some("example.com".into()),
+        }));
+        assert_eq!(state.tabs.len(), 2);
+        let second = state.active_tab_id.unwrap();
+        assert_ne!(first, second);
+
+        host.handle(Command::Navigate {
+            tab_id: second.clone(),
+            input: "example.org".into(),
+        });
+        let back = state_of(host.handle(Command::GoBack {
+            tab_id: second.clone(),
+        }));
+        assert_eq!(back.tabs[1].url, "https://example.com/");
+
+        let closed = state_of(host.handle(Command::CloseTab { tab_id: second }));
+        assert_eq!(closed.tabs.len(), 1);
+    }
+
+    #[test]
+    fn private_mode_writes_nothing_to_disk() {
+        let dir = std::env::temp_dir().join(format!("andromeda-private-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+
+        host.handle(Command::SetPrivateMode { enabled: true });
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://geheim.example/".into(),
+        });
+
+        assert!(state_of(host.handle(Command::GetState)).private_mode);
+        assert!(
+            !path.exists(),
+            "im Privatmodus darf keine Sitzungsdatei entstehen"
+        );
+
+        host.handle(Command::SetPrivateMode { enabled: false });
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://normal.example/".into(),
+        });
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clear_browsing_data_resets_tabs_and_deletes_session_file() {
+        let dir = std::env::temp_dir().join(format!("andromeda-clear-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://vertraulich.example/".into(),
+        });
+        host.handle(Command::CreateTab { url: None });
+        assert!(path.exists());
+
+        let state = state_of(host.handle(Command::ClearBrowsingData));
+        assert_eq!(state.tabs.len(), 1);
+        assert!(!state.tabs[0].url.contains("vertraulich"));
+        assert!(
+            !path.exists()
+                || !std::fs::read_to_string(&path)
+                    .unwrap()
+                    .contains("vertraulich")
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reload_validates_tab_id() {
+        let mut host = host();
+        assert!(matches!(
+            host.handle(Command::Reload {
+                tab_id: "kaputt".into()
+            }),
+            Response::Error { .. }
+        ));
+        let id = active_id(&mut host);
+        assert!(matches!(
+            host.handle(Command::Reload { tab_id: id }),
+            Response::State(_)
+        ));
+    }
+
+    fn library_of(
+        response: Response,
+    ) -> (
+        Vec<ipc_contract::HistoryItemDto>,
+        Vec<ipc_contract::BookmarkDto>,
+    ) {
+        match response {
+            Response::Library { history, bookmarks } => (history, bookmarks),
+            other => panic!("Bibliothek erwartet, bekam {other:?}"),
+        }
+    }
+
+    fn visit(host: &mut Host, url: &str, title: &str) -> String {
+        let id = active_id(host);
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: url.into(),
+        });
+        host.handle(Command::FinishLoading {
+            tab_id: id.clone(),
+            title: title.into(),
+            success: true,
+        });
+        id
+    }
+
+    #[test]
+    fn history_and_bookmarks_flow_over_ipc() {
+        let mut host = host();
+        let id = visit(&mut host, "https://a.example/", "Seite A");
+
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].title, "Seite A");
+        assert!(bookmarks.is_empty());
+        assert!(!state_of(host.handle(Command::GetState)).active_bookmarked);
+
+        let revision = state_of(host.handle(Command::GetState)).library_revision;
+        host.handle(Command::ToggleBookmark { tab_id: id.clone() });
+        let state = state_of(host.handle(Command::GetState));
+        assert!(state.active_bookmarked);
+        assert!(state.library_revision > revision);
+
+        let (_, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!(bookmarks[0].url, "https://a.example/");
+        host.handle(Command::RemoveBookmark {
+            id: bookmarks[0].id.clone(),
+        });
+        assert!(!state_of(host.handle(Command::GetState)).active_bookmarked);
+
+        let (history, _) = library_of(host.handle(Command::GetLibrary));
+        host.handle(Command::RemoveHistoryEntry {
+            id: history[0].id.clone(),
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+        assert!(matches!(
+            host.handle(Command::RemoveHistoryEntry { id: "nein".into() }),
+            Response::Error { .. }
+        ));
+    }
+
+    #[test]
+    fn failed_loads_and_start_page_are_not_recorded() {
+        let mut host = host();
+        let id = active_id(&mut host);
+        // Startseite (andromeda://start) wird nie gespeichert.
+        host.handle(Command::FinishLoading {
+            tab_id: id.clone(),
+            title: "Start".into(),
+            success: true,
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+
+        // Gescheiterte Ladevorgänge ebenso wenig.
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "https://kaputt.example/".into(),
+        });
+        host.handle(Command::FinishLoading {
+            tab_id: id,
+            title: "x".into(),
+            success: false,
+        });
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+    }
+
+    #[test]
+    fn private_mode_records_no_history_and_writes_no_library_file() {
+        let dir = std::env::temp_dir().join(format!("andromeda-privlib-{}", Uuid::new_v4()));
+        let mut host = Host::new(Some(dir.join("session.json")), Edition::default());
+        host.handle(Command::SetPrivateMode { enabled: true });
+        visit(&mut host, "https://geheim.example/", "Geheim");
+        assert!(library_of(host.handle(Command::GetLibrary)).0.is_empty());
+        assert!(!dir.join("library.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn library_survives_restart_and_clear_data_wipes_history_but_keeps_bookmarks() {
+        let dir = std::env::temp_dir().join(format!("andromeda-lib-restart-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let id = visit(&mut host, "https://a.example/", "A");
+        host.handle(Command::ToggleBookmark { tab_id: id });
+
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!((history.len(), bookmarks.len()), (1, 1));
+
+        host.handle(Command::ClearBrowsingData);
+        let mut host = Host::new(Some(path), Edition::default());
+        let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
+        assert_eq!((history.len(), bookmarks.len()), (0, 1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn downloads_are_checked_listed_and_cleared() {
+        let mut host = host();
+        let web = Url::parse("https://a.example/x/setup.exe").unwrap();
+
+        assert!(
+            host.begin_download(&Url::parse("file:///etc/passwd").unwrap(), "p")
+                .is_none()
+        );
+        let (id, name) = host.begin_download(&web, "../../setup.exe").unwrap();
+        assert_eq!(name, "setup.exe");
+
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads.len(), 1);
+        assert!(state.downloads[0].dangerous);
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::InProgress);
+
+        host.finish_download(&id, true, Some("setup (1).exe".into()));
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::Done);
+        assert_eq!(state.downloads[0].file_name, "setup (1).exe");
+
+        let (running, _) = host.begin_download(&web, "laeuft.zip").unwrap();
+        host.handle(Command::ClearDownloads);
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads.len(), 1, "laufende Downloads bleiben");
+        host.handle(Command::RemoveDownload { id: running });
+        assert!(
+            state_of(host.handle(Command::GetState))
+                .downloads
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn session_is_restored_from_disk() {
+        let path = std::env::temp_dir().join(format!("andromeda-host-{}.json", Uuid::new_v4()));
+
+        let mut first = Host::new(Some(path.clone()), Edition::Free);
+        first.handle(Command::CreateTab {
+            url: Some("example.com".into()),
+        });
+        drop(first);
+
+        let mut second = Host::new(Some(path.clone()), Edition::Free);
+        let state = state_of(second.handle(Command::GetState));
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(state.tabs.len(), 2);
+        assert_eq!(state.tabs[1].url, "https://example.com/");
+    }
+}

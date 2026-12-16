@@ -1,0 +1,84 @@
+// Spiegel von crates/ipc-contract/src/lib.rs – beide Dateien gemeinsam ändern.
+
+export type ShieldsLevel = "off" | "standard" | "strict";
+export type SearchEngine = "duckDuckGo" | "brave" | "google" | "bing";
+
+export type Command =
+  | { type: "getState" }
+  | { type: "createTab"; payload: { url?: string | null } }
+  | { type: "closeTab"; payload: { tabId: string } }
+  | { type: "activateTab"; payload: { tabId: string } }
+  | { type: "navigate"; payload: { tabId: string; input: string } }
+  | { type: "goBack"; payload: { tabId: string } }
+  | { type: "goForward"; payload: { tabId: string } }
+  | {
+      type: "finishLoading";
+      payload: { tabId: string; title: string; success: boolean };
+    }
+  | { type: "setPinned"; payload: { tabId: string; pinned: boolean } }
+  | { type: "setMuted"; payload: { tabId: string; muted: boolean } }
+  | { type: "setGameMode"; payload: { enabled: boolean } }
+  | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
+  | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
+  | { type: "clearBrowsingData" }
+  | { type: "removeDownload"; payload: { id: string } }
+  | { type: "clearDownloads" }
+  | { type: "toggleBookmark"; payload: { tabId: string } }
+  | { type: "removeBookmark"; payload: { id: string } }
+  | { type: "removeHistoryEntry"; payload: { id: string } }
+  | { type: "clearHistory" }
+  | { type: "getLibrary" }
+  | { type: "reload"; payload: { tabId: string } }
+  | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
+  | { type: "setPrivateMode"; payload: { enabled: boolean } }
+  | {
+      type: "evaluateRequest";
+      payload: { url: string; sourceUrl: string; resource: string };
+    };
+
+export type TabDto = {
+  id: string;
+  title: string;
+  url: string;
+  isActive: boolean;
+  isPinned: boolean;
+  isMuted: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  isLoading: boolean;
+};
+
+export type StateDto = {
+  tabs: TabDto[];
+  activeTabId: string | null;
+  gameModeEnabled: boolean;
+  gameRamLimitMb: number | null;
+  gameCpuLimitPercent: number | null;
+  shieldsLevel: ShieldsLevel;
+  searchEngine: SearchEngine;
+  blockedCount: number;
+  privateMode: boolean;
+  activeBookmarked: boolean;
+  libraryRevision: number;
+  downloads: DownloadItem[];
+  activeHost: string | null;
+  activeSiteShieldsEnabled: boolean | null;
+};
+
+export type DownloadItem = {
+  id: string;
+  fileName: string;
+  url: string;
+  status: "inProgress" | "done" | "failed";
+  dangerous: boolean;
+};
+export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
+export type BookmarkItem = { id: string; title: string; url: string };
+
+export type Response =
+  | { type: "state"; payload: StateDto }
+  | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
+  | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
+  | { type: "error"; payload: { message: string } };
+
+export const START_PAGE = "andromeda://start";

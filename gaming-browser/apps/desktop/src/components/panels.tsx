@@ -1,0 +1,319 @@
+import { useEffect, useState } from "react";
+import { AlertTriangle, Bookmark, Download, History, Trash2, X } from "lucide-react";
+import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
+import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+import { sendCommand } from "../bridge/transport";
+
+type PanelProps = {
+  state: StateDto;
+  send: (command: Command) => Promise<void>;
+};
+
+const SHIELD_LEVELS: Array<{ level: ShieldsLevel; label: string }> = [
+  { level: "off", label: "Aus" },
+  { level: "standard", label: "Standard" },
+  { level: "strict", label: "Strikt" }
+];
+
+const LEVEL_HELP: Record<ShieldsLevel, string> = {
+  off: "Es wird nichts blockiert.",
+  standard: "Blockiert bekannte Werbe- und Tracking-Dienste.",
+  strict: "Zusätzlich: Skripte und Frames von Drittanbietern."
+};
+
+export function ShieldsPanel({ state, send }: PanelProps) {
+  const siteEnabled = state.activeSiteShieldsEnabled;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Shield size={18} />
+        <strong>Shields</strong>
+        <span className="panel-counter">{state.blockedCount} blockiert</span>
+      </div>
+
+      <div className="segmented" role="radiogroup" aria-label="Shields-Stufe">
+        {SHIELD_LEVELS.map(({ level, label }) => (
+          <button
+            key={level}
+            role="radio"
+            aria-checked={state.shieldsLevel === level}
+            className={state.shieldsLevel === level ? "selected" : ""}
+            onClick={() => void send({ type: "setShieldsLevel", payload: { level } })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="panel-help">{LEVEL_HELP[state.shieldsLevel]}</p>
+
+      {state.activeHost !== null && siteEnabled !== null && (
+        <label className="panel-row">
+          <span>
+            Shields für <strong>{state.activeHost}</strong>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={siteEnabled}
+            className={`toggle ${siteEnabled ? "enabled" : ""}`}
+            onClick={() =>
+              void send({
+                type: "setSiteShields",
+                payload: { host: state.activeHost ?? "", enabled: !siteEnabled }
+              })
+            }
+          >
+            <span />
+          </button>
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function GamePanel({ state, send }: PanelProps) {
+  const enabled = state.gameModeEnabled;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Gamepad2 size={18} />
+        <strong>Game Mode</strong>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Game Mode umschalten"
+          className={`toggle ${enabled ? "enabled" : ""}`}
+          onClick={() => void send({ type: "setGameMode", payload: { enabled: !enabled } })}
+        >
+          <span />
+        </button>
+      </div>
+
+      <p className="panel-help">
+        {enabled
+          ? "Aktiv: Hintergrund-Tabs werden begrenzt und schlafen früher."
+          : "Schaltet sich auf bekannten Spieleseiten automatisch ein."}
+      </p>
+
+      <div className="limit-grid">
+        <div className="limit">
+          <MemoryStick size={16} />
+          <span>RAM-Limit</span>
+          <strong>{enabled && state.gameRamLimitMb !== null ? `${state.gameRamLimitMb} MB` : "–"}</strong>
+        </div>
+        <div className="limit">
+          <Cpu size={16} />
+          <span>CPU-Limit</span>
+          <strong>
+            {enabled && state.gameCpuLimitPercent !== null ? `${state.gameCpuLimitPercent} %` : "–"}
+          </strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ENGINES: Array<{ engine: SearchEngine; label: string }> = [
+  { engine: "duckDuckGo", label: "DuckDuckGo" },
+  { engine: "brave", label: "Brave Search" },
+  { engine: "google", label: "Google" },
+  { engine: "bing", label: "Bing" }
+];
+
+export function SettingsPanel({ state, send }: PanelProps) {
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <strong>Einstellungen</strong>
+      </div>
+
+      <label className="panel-field">
+        <span>Suchmaschine</span>
+        <select
+          value={state.searchEngine}
+          onChange={(event) =>
+            void send({
+              type: "setSearchEngine",
+              payload: { engine: event.target.value as SearchEngine }
+            })
+          }
+        >
+          {ENGINES.map(({ engine, label }) => (
+            <option key={engine} value={engine}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="panel-field">
+        <span>Privatmodus</span>
+        <button
+          className={`toggle ${state.privateMode ? "enabled" : ""}`}
+          role="switch"
+          aria-checked={state.privateMode}
+          aria-label="Privatmodus umschalten"
+          onClick={() => void send({ type: "setPrivateMode", payload: { enabled: !state.privateMode } })}
+        >
+          <span />
+        </button>
+        <small>
+          {state.privateMode
+            ? "Aktiv: Sitzung und Verlauf werden nicht auf der Festplatte gespeichert."
+            : "Aus: Die Sitzung wird lokal gesichert (nur für dich lesbar)."}
+        </small>
+      </div>
+
+      <ClearDataButton send={send} />
+    </div>
+  );
+}
+
+function ClearDataButton({ send }: Pick<PanelProps, "send">) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="panel-field">
+      <span>Browserdaten</span>
+      <button
+        className={`panel-button ${confirming ? "danger" : ""}`}
+        onClick={() => {
+          if (!confirming) {
+            setConfirming(true);
+            return;
+          }
+          setConfirming(false);
+          void send({ type: "clearBrowsingData" });
+        }}
+        onBlur={() => setConfirming(false)}
+      >
+        {confirming ? "Wirklich löschen?" : "Alles löschen"}
+      </button>
+      <small>Löscht Tabs, Verlauf, Cookies, Cache und die gespeicherte Sitzung.</small>
+    </div>
+  );
+}
+
+/** Verlauf und Lesezeichen: Liste aus dem Host, Klick öffnet die Seite im aktiven Tab. */
+export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "history" | "bookmarks" }) {
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void sendCommand({ type: "getLibrary" })
+      .then((response) => {
+        if (cancelled || response.type !== "library") return;
+        setHistory(response.payload.history);
+        setBookmarks(response.payload.bookmarks);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [state.libraryRevision]);
+
+  const open = (url: string) => {
+    if (!state.activeTabId) return;
+    void send({ type: "navigate", payload: { tabId: state.activeTabId, input: url } });
+  };
+
+  const isHistory = kind === "history";
+  const items = isHistory ? history.slice(0, 200) : bookmarks;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        {isHistory ? <History size={16} /> : <Bookmark size={16} />}
+        <strong>{isHistory ? "Verlauf" : "Lesezeichen"}</strong>
+        {isHistory && history.length > 0 && (
+          <button className="panel-button" onClick={() => void send({ type: "clearHistory" })}>
+            <Trash2 size={13} /> Leeren
+          </button>
+        )}
+      </div>
+      {state.privateMode && isHistory && (
+        <small>Privatmodus aktiv: neue Seiten werden nicht im Verlauf gespeichert.</small>
+      )}
+      {items.length === 0 && (
+        <small>{isHistory ? "Noch keine besuchten Seiten." : "Noch keine Lesezeichen. Stern in der Adressleiste setzen."}</small>
+      )}
+      <ul className="library-list">
+        {items.map((item) => (
+          <li key={item.id}>
+            <button className="library-link" onClick={() => open(item.url)} title={item.url}>
+              <span className="library-title">{item.title}</span>
+              <span className="library-url">{item.url}</span>
+            </button>
+            <button
+              className="library-remove"
+              aria-label="Entfernen"
+              onClick={() =>
+                void send(
+                  isHistory
+                    ? { type: "removeHistoryEntry", payload: { id: item.id } }
+                    : { type: "removeBookmark", payload: { id: item.id } }
+                )
+              }
+            >
+              <X size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Downloads dieser Sitzung (nur im Speicher). Dateien liegen im Download-Ordner des Systems. */
+export function DownloadsPanel({ state, send }: PanelProps) {
+  const labels = { inProgress: "Läuft …", done: "Fertig", failed: "Fehlgeschlagen" } as const;
+  const finished = state.downloads.some((item) => item.status !== "inProgress");
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Download size={16} />
+        <strong>Downloads</strong>
+        {finished && (
+          <button className="panel-button" onClick={() => void send({ type: "clearDownloads" })}>
+            <Trash2 size={13} /> Liste leeren
+          </button>
+        )}
+      </div>
+      {state.downloads.length === 0 && <small>Keine Downloads in dieser Sitzung.</small>}
+      <ul className="library-list">
+        {state.downloads.map((item) => (
+          <li key={item.id}>
+            <div className="library-link" title={item.url}>
+              <span className="library-title">{item.fileName}</span>
+              <span className="library-url">{labels[item.status]} · {item.url}</span>
+              {item.dangerous && (
+                <span className="download-warning">
+                  <AlertTriangle size={12} /> Kann Code ausführen – nur öffnen, wenn du der Quelle vertraust.
+                </span>
+              )}
+            </div>
+            <button
+              className="library-remove"
+              aria-label="Aus Liste entfernen"
+              onClick={() => void send({ type: "removeDownload", payload: { id: item.id } })}
+            >
+              <X size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <small>Dateien werden nie automatisch geöffnet und nie überschrieben.</small>
+    </div>
+  );
+}
+
+/** Kleines Schild-Symbol für die Adressleiste, passend zur Shields-Stufe. */
+export function ShieldIcon({ level, siteEnabled }: { level: ShieldsLevel; siteEnabled: boolean | null }) {
+  if (level === "off" || siteEnabled === false) return <ShieldOff size={16} />;
+  if (level === "strict") return <ShieldAlert size={16} />;
+  return <ShieldCheck size={16} />;
+}

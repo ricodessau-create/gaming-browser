@@ -1,0 +1,29 @@
+[package]
+name = "andromeda-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Andromeda Browser – Desktop-App (Tauri)"
+
+[[bin]]
+name = "andromeda"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", features = ["unstable"] }
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+browser-host.workspace = true
+downloads.workspace = true
+ipc-contract.workspace = true
+licensing.workspace = true
+network-engine.workspace = true
+webkit-filter.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "=3.1.0"

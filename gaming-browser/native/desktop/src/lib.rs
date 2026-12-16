@@ -1,0 +1,606 @@
+#![forbid(unsafe_code)]
+
+//! Andromeda Desktop: ein Fenster mit mehreren Webviews.
+//!
+//! * Webview `ui`: die eigene Oberfläche (React). Nur sie darf Befehle an den
+//!   Rust-Kern schicken (siehe `capabilities/ui.json`).
+//! * Je Tab eine Webview `tab-<id>` für die echte Webseite. Sie hat **keinerlei**
+//!   Zugriff auf die IPC-Schnittstelle.
+//!
+//! Der Browser-Host (`browser_host::Host`) ist die einzige Quelle der Wahrheit.
+//! Diese Datei gleicht nur die nativen Webviews mit seinem Zustand ab.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Mutex, MutexGuard};
+use std::thread;
+
+use browser_host::Host;
+use ipc_contract::{Command, Response, StateDto, TabDto};
+use licensing::Edition;
+use network_engine::{strip_tracking_params, upgrade_to_https};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::window::WindowBuilder;
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window,
+};
+use url::Url;
+
+const UI_LABEL: &str = "ui";
+const MAIN_WINDOW: &str = "main";
+const MAX_VIEWPORT: f64 = 16_384.0;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Bounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Default)]
+struct Pages {
+    /// Fläche, die die UI für Webseiten freihält (logische Pixel).
+    bounds: Option<Bounds>,
+    /// Tab-ID → zuletzt in der Webview geladene URL.
+    loaded: HashMap<String, String>,
+    /// Tab-ID → Kennung des aktuell installierten Shields-Filters (`""` = keiner).
+    filters: HashMap<String, String>,
+    /// Ob die vorhandenen Seiten-Webviews im Privatmodus (nicht persistent) erzeugt wurden.
+    private_mode: bool,
+}
+
+struct AppState {
+    host: Mutex<Host>,
+    pages: Mutex<Pages>,
+    /// Sorgt dafür, dass immer nur ein Befehl samt Abgleich läuft.
+    serial: Mutex<()>,
+    /// Laufende Downloads: Adresse → Kennungen (Reihenfolge der Anfragen).
+    pending_downloads: Mutex<HashMap<String, VecDeque<String>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn page_label(tab_id: &str) -> String {
+    format!("tab-{tab_id}")
+}
+
+fn is_web_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+/// Führt einen Befehl aus, gleicht die Webviews ab und informiert die UI.
+fn apply(app: &AppHandle, command: Command) -> Response {
+    apply_with(app, command, None)
+}
+
+/// Wie [`apply`]. `loaded` markiert vorab, dass eine Webview diese URL bereits
+/// selbst geladen hat (Link-Klick), damit sie nicht erneut navigiert wird.
+fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)>) -> Response {
+    let state = app.state::<AppState>();
+    let _serial = lock(&state.serial);
+    if matches!(command, Command::ClearBrowsingData) {
+        // Cookies, Cache und lokale Daten der Engine löschen (die Webviews teilen sich den Speicher).
+        if let Some(webview) = app.get_webview(UI_LABEL) {
+            let _ = webview.clear_all_browsing_data();
+        }
+    }
+    let reload_tab = match &command {
+        Command::Reload { tab_id } => Some(tab_id.clone()),
+        _ => None,
+    };
+
+    if let Some((tab_id, url)) = loaded {
+        lock(&state.pages).loaded.insert(tab_id, url);
+    }
+
+    let (response, snapshot) = {
+        let mut host = lock(&state.host);
+        let response = host.handle(command);
+        let snapshot = match host.handle(Command::GetState) {
+            Response::State(snapshot) => Some(snapshot),
+            _ => None,
+        };
+        (response, snapshot)
+    };
+
+    if let Some(snapshot) = snapshot {
+        sync_pages(app, &snapshot);
+        if let Some(webview) = reload_tab.and_then(|id| app.get_webview(&page_label(&id))) {
+            let _ = webview.reload();
+        }
+        let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
+    }
+
+    response
+}
+
+/// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus immer in einem
+/// eigenen Thread ausführen, sonst droht ein Deadlock beim Erzeugen von Webviews.
+fn apply_later(app: &AppHandle, command: Command) {
+    let app = app.clone();
+    thread::spawn(move || {
+        apply(&app, command);
+    });
+}
+
+fn current_tab_url(app: &AppHandle, tab_id: &str) -> Option<String> {
+    let state = app.state::<AppState>();
+    let mut host = lock(&state.host);
+
+    match host.handle(Command::GetState) {
+        Response::State(snapshot) => snapshot
+            .tabs
+            .into_iter()
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| tab.url),
+        _ => None,
+    }
+}
+
+/// Entscheidet, ob eine Webview zu `url` navigieren darf.
+fn allow_navigation(app: &AppHandle, tab_id: &str, url: &Url) -> bool {
+    // Nur Webadressen: kein file:, data:, javascript:, tauri: usw.
+    if !matches!(url.scheme(), "http" | "https") {
+        return url.as_str() == "about:blank";
+    }
+
+    // Tracking entfernen und HTTP auf HTTPS anheben. Bei einer Änderung wird die
+    // ursprüngliche Navigation abgebrochen und die bereinigte gestartet.
+    let clean = upgrade_to_https(&strip_tracking_params(url));
+    if clean != *url {
+        let app = app.clone();
+        let tab_id = tab_id.to_string();
+        thread::spawn(move || {
+            if let Some(webview) = app.get_webview(&page_label(&tab_id)) {
+                let _ = webview.navigate(clean);
+            }
+        });
+        return false;
+    }
+
+    // Die Seite navigiert selbst (Link-Klick): Host-Zustand nachziehen.
+    let app = app.clone();
+    let tab_id = tab_id.to_string();
+    let target = url.to_string();
+    thread::spawn(move || {
+        if current_tab_url(&app, &tab_id).as_deref() != Some(target.as_str()) {
+            apply_with(
+                &app,
+                Command::Navigate {
+                    tab_id: tab_id.clone(),
+                    input: target.clone(),
+                },
+                Some((tab_id, target)),
+            );
+        }
+    });
+
+    true
+}
+
+fn create_page(
+    app: &AppHandle,
+    window: &Window,
+    tab: &TabDto,
+    bounds: Bounds,
+    rules: Option<(String, String)>,
+    private_mode: bool,
+) {
+    let Ok(url) = tab.url.parse::<Url>() else {
+        return;
+    };
+
+    let nav_app = app.clone();
+    let nav_tab = tab.id.clone();
+    let load_app = app.clone();
+    let load_tab = tab.id.clone();
+    let title_app = app.clone();
+    let title_tab = tab.id.clone();
+    let window_app = app.clone();
+    let download_app = app.clone();
+
+    // Unter Linux startet die Webview leer; die echte Seite wird erst geladen, wenn der
+    // Shields-Filter wirksam ist, damit auch die allerersten Anfragen gefiltert werden.
+    let defer_load = cfg!(target_os = "linux");
+    let initial = if defer_load {
+        Url::parse("about:blank").expect("gültige URL")
+    } else {
+        url.clone()
+    };
+
+    let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
+        .incognito(private_mode)
+        .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
+        .on_page_load(move |_webview, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished)
+                && payload.url().scheme() != "about"
+            {
+                apply_later(
+                    &load_app,
+                    Command::FinishLoading {
+                        tab_id: load_tab.clone(),
+                        title: String::new(),
+                        success: true,
+                    },
+                );
+            }
+        })
+        .on_document_title_changed(move |_webview, title| {
+            apply_later(
+                &title_app,
+                Command::FinishLoading {
+                    tab_id: title_tab.clone(),
+                    title,
+                    success: true,
+                },
+            );
+        })
+        // Popups werden nie automatisch geöffnet; Webadressen landen in einem neuen Tab.
+        .on_new_window(move |url, _features| {
+            if matches!(url.scheme(), "http" | "https") {
+                apply_later(
+                    &window_app,
+                    Command::CreateTab {
+                        url: Some(url.to_string()),
+                    },
+                );
+            }
+            NewWindowResponse::Deny
+        });
+
+    // Downloads: nur Webadressen, bereinigter Dateiname, nie überschreiben, nie automatisch öffnen.
+    let builder = builder.on_download(move |_webview, event| handle_download(&download_app, event));
+
+    match window.add_child(
+        builder,
+        LogicalPosition::new(bounds.x, bounds.y),
+        LogicalSize::new(bounds.width, bounds.height),
+    ) {
+        Ok(webview) => {
+            deny_permission_requests(&webview);
+            install_shields(app, &webview, rules, defer_load.then_some(url), false);
+        }
+        Err(error) => eprintln!(
+            "Webview für Tab {} konnte nicht erzeugt werden: {error}",
+            tab.id
+        ),
+    }
+}
+
+/// Datenschutz: Webseiten dürfen Kamera, Mikrofon, Standort, Benachrichtigungen usw.
+/// nicht anfragen – jede Berechtigungsanfrage wird ohne Rückfrage abgelehnt.
+#[cfg(target_os = "linux")]
+fn deny_permission_requests(webview: &tauri::Webview) {
+    use webkit2gtk::{PermissionRequestExt, WebViewExt};
+    if let Err(error) = webview.with_webview(|platform| {
+        platform
+            .inner()
+            .connect_permission_request(|_view, request| {
+                request.deny();
+                true
+            });
+    }) {
+        eprintln!("Berechtigungssperre konnte nicht gesetzt werden: {error}");
+    }
+}
+
+// TODO(Windows/macOS): WebView2 `PermissionRequested` bzw. WKUIDelegate analog sperren.
+#[cfg(not(target_os = "linux"))]
+fn deny_permission_requests(_webview: &tauri::Webview) {}
+
+fn place(webview: &Webview, bounds: Bounds) {
+    let _ = webview.set_position(LogicalPosition::new(bounds.x, bounds.y));
+    let _ = webview.set_size(LogicalSize::new(bounds.width, bounds.height));
+}
+
+/// Gleicht die nativen Webseiten-Webviews mit dem Zustand des Hosts ab.
+fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
+    let Some(window) = app.get_window(MAIN_WINDOW) else {
+        return;
+    };
+
+    let state = app.state::<AppState>();
+    let mut pages = lock(&state.pages);
+
+    // Beim Wechsel des Privatmodus werden alle Seiten neu aufgebaut: Cookies, Cache und
+    // Verlauf der Engine dürfen nicht zwischen privatem und normalem Surfen wechseln.
+    if pages.private_mode != snapshot.private_mode {
+        for id in pages.loaded.keys() {
+            if let Some(webview) = app.get_webview(&page_label(id)) {
+                let _ = webview.close();
+            }
+        }
+        pages.loaded.clear();
+        pages.filters.clear();
+        pages.private_mode = snapshot.private_mode;
+    }
+
+    let live: HashSet<&str> = snapshot.tabs.iter().map(|tab| tab.id.as_str()).collect();
+    let stale: Vec<String> = pages
+        .loaded
+        .keys()
+        .filter(|id| !live.contains(id.as_str()))
+        .cloned()
+        .collect();
+
+    for id in stale {
+        if let Some(webview) = app.get_webview(&page_label(&id)) {
+            let _ = webview.close();
+        }
+        pages.loaded.remove(&id);
+        pages.filters.remove(&id);
+    }
+
+    let bounds = pages.bounds;
+
+    for tab in &snapshot.tabs {
+        let name = page_label(&tab.id);
+
+        if !is_web_url(&tab.url) {
+            // Startseite oder interne Seite: keine Webseite anzeigen.
+            pages.filters.remove(&tab.id);
+            if pages.loaded.remove(&tab.id).is_some() {
+                if let Some(webview) = app.get_webview(&name) {
+                    let _ = webview.close();
+                }
+            }
+            continue;
+        }
+
+        match pages.loaded.get(&tab.id).cloned() {
+            None => {
+                let rules = shield_rules(app, &tab.url);
+                pages.filters.insert(tab.id.clone(), rules_id(&rules));
+                create_page(
+                    app,
+                    &window,
+                    tab,
+                    bounds.unwrap_or_default(),
+                    rules,
+                    snapshot.private_mode,
+                );
+                pages.loaded.insert(tab.id.clone(), tab.url.clone());
+            }
+            Some(last) if last != tab.url => {
+                if let (Some(webview), Ok(url)) = (app.get_webview(&name), tab.url.parse::<Url>()) {
+                    let _ = webview.navigate(url);
+                }
+                pages.loaded.insert(tab.id.clone(), tab.url.clone());
+            }
+            Some(_) => {}
+        }
+
+        // Shields-Regeln können sich durch Stufe, Seiten-Schalter oder Navigation ändern.
+        let rules = shield_rules(app, &tab.url);
+        let wanted = rules_id(&rules);
+        if pages.filters.get(&tab.id) != Some(&wanted) {
+            if let Some(webview) = app.get_webview(&name) {
+                install_shields(app, &webview, rules, None, true);
+            }
+            pages.filters.insert(tab.id.clone(), wanted);
+        }
+
+        if let Some(webview) = app.get_webview(&name) {
+            match bounds {
+                Some(bounds) if tab.is_active => {
+                    place(&webview, bounds);
+                    let _ = webview.show();
+                }
+                _ => {
+                    let _ = webview.hide();
+                }
+            }
+        }
+    }
+}
+
+/// Einziger Befehlskanal der Oberfläche zum Kern.
+#[tauri::command]
+async fn host_command(app: AppHandle, command: Command) -> Response {
+    apply(&app, command)
+}
+
+/// Die UI meldet, welche Fläche für Webseiten frei ist (logische Pixel).
+#[tauri::command]
+async fn set_page_bounds(
+    app: AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let valid = [x, y, width, height].iter().all(|value| value.is_finite())
+        && x >= 0.0
+        && y >= 0.0
+        && (1.0..=MAX_VIEWPORT).contains(&width)
+        && (1.0..=MAX_VIEWPORT).contains(&height);
+
+    if !valid {
+        return Err("Ungültige Maße für die Seitenfläche".to_string());
+    }
+
+    lock(&app.state::<AppState>().pages).bounds = Some(Bounds {
+        x,
+        y,
+        width,
+        height,
+    });
+    apply(&app, Command::GetState);
+
+    Ok(())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![host_command, set_page_bounds])
+        .setup(|app| {
+            let session_path = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .map(|dir| dir.join("session.json"));
+
+            app.manage(AppState {
+                pending_downloads: Mutex::new(HashMap::new()),
+                host: Mutex::new(Host::new(session_path, Edition::Free)),
+                pages: Mutex::new(Pages::default()),
+                serial: Mutex::new(()),
+            });
+
+            let window = WindowBuilder::new(app, MAIN_WINDOW)
+                .title("Andromeda Browser")
+                .inner_size(1280.0, 800.0)
+                .min_inner_size(900.0, 600.0)
+                .decorations(false)
+                .build()?;
+
+            let size = window
+                .inner_size()?
+                .to_logical::<f64>(window.scale_factor()?);
+
+            // Wichtig: wry erlaubt standardmäßig JEDEN Download. Unter Linux entscheidet der
+            // zuerst registrierte Handler des gemeinsamen WebContext für alle Webviews – das ist
+            // die UI-Webview. Deshalb gelten die Download-Regeln hier und auf den Seiten-Webviews
+            // (die z. B. im Privatmodus einen eigenen Kontext haben).
+            let ui_app = app.handle().clone();
+            window.add_child(
+                WebviewBuilder::new(UI_LABEL, WebviewUrl::App("index.html".into()))
+                    .auto_resize()
+                    .on_download(move |_webview, event| handle_download(&ui_app, event)),
+                LogicalPosition::new(0.0, 0.0),
+                size,
+            )?;
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("Andromeda konnte nicht gestartet werden");
+}
+
+/// Regeln für die Seite `tab_url` laut aktuellem Shields-Zustand des Hosts.
+fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<(String, String)> {
+    let host_name = Url::parse(tab_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string));
+    let state = app.state::<AppState>();
+    let json = lock(&state.host).webkit_rules(host_name.as_deref())?;
+    Some((rules_digest(&json), json))
+}
+
+fn rules_id(rules: &Option<(String, String)>) -> String {
+    rules.as_ref().map(|(id, _)| id.clone()).unwrap_or_default()
+}
+
+/// Stabile Kennung (FNV-1a) – gleiche Regeln teilen sich eine gespeicherte Filterdatei.
+fn rules_digest(json: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in json.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("shields-{hash:016x}")
+}
+
+/// Setzt den Content-Blocker einer Seiten-Webview. Danach wird optional die Zielseite geladen
+/// bzw. die Seite neu geladen (wenn sich die Regeln bei laufender Seite ändern).
+#[cfg(target_os = "linux")]
+fn install_shields(
+    app: &AppHandle,
+    webview: &Webview,
+    rules: Option<(String, String)>,
+    then_load: Option<Url>,
+    reload: bool,
+) {
+    let store_dir = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join("shield-filters"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("andromeda-shield-filters"));
+    let after = webview.clone();
+    if let Err(error) = webview.with_webview(move |platform| {
+        let view = platform.inner();
+        webkit_filter::apply(&view, &store_dir, rules, move || {
+            if let Some(url) = then_load {
+                let _ = after.navigate(url);
+            } else if reload {
+                let _ = after.reload();
+            }
+        });
+    }) {
+        eprintln!("Shields konnten nicht installiert werden: {error}");
+    }
+}
+
+/// Windows/macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
+#[cfg(not(target_os = "linux"))]
+fn install_shields(
+    _app: &AppHandle,
+    _webview: &Webview,
+    _rules: Option<(String, String)>,
+    _then_load: Option<Url>,
+    _reload: bool,
+) {
+}
+
+/// Entscheidet über Downloads und führt Buch. `true` = herunterladen erlauben.
+fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            let suggested = destination
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let state = app.state::<AppState>();
+            let begun = lock(&state.host).begin_download(&url, &suggested);
+            let Some((id, file_name)) = begun else {
+                return false;
+            };
+
+            let Some(dir) = download_directory(app) else {
+                lock(&state.host).finish_download(&id, false, None);
+                apply_later(app, Command::GetState);
+                return false;
+            };
+            *destination = downloads::unique_path(&dir, &file_name);
+
+            lock(&state.pending_downloads)
+                .entry(url.to_string())
+                .or_default()
+                .push_back(id);
+            apply_later(app, Command::GetState);
+            true
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let state = app.state::<AppState>();
+            let id = lock(&state.pending_downloads)
+                .get_mut(url.as_str())
+                .and_then(VecDeque::pop_front);
+            if let Some(id) = id {
+                let name = path
+                    .as_ref()
+                    .and_then(|path| path.file_name())
+                    .map(|name| name.to_string_lossy().into_owned());
+                lock(&state.host).finish_download(&id, success, name);
+                apply_later(app, Command::GetState);
+            }
+            true
+        }
+        _ => true,
+    }
+}
+
+/// Der Download-Ordner des Systems, sonst ein Ordner im App-Datenverzeichnis.
+fn download_directory(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir().map(|dir| dir.join("downloads")))
+        .ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}

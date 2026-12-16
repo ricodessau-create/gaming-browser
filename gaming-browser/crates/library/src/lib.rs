@@ -1,0 +1,385 @@
+#![forbid(unsafe_code)]
+//! Verlauf und Lesezeichen. Reine Daten + Speicherung, ohne Oberfläche.
+//!
+//! Datenschutz: nur http(s)-Adressen, harte Obergrenzen, Datei nur für den Besitzer lesbar
+//! (Unix `0600`), atomares Schreiben. Im Privatmodus ruft der Host `record_visit`/`save` nicht auf.
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use url::Url;
+use uuid::Uuid;
+
+pub const MAX_HISTORY: usize = 5_000;
+pub const MAX_BOOKMARKS: usize = 2_000;
+pub const MAX_TITLE_CHARS: usize = 200;
+pub const MAX_URL_CHARS: usize = 2_048;
+const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const VERSION: u32 = 1;
+
+#[derive(Debug, Error)]
+pub enum LibraryError {
+    #[error("Ein-/Ausgabefehler: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Ungültiges Dateiformat: {0}")]
+    Format(#[from] serde_json::Error),
+    #[error("Dateiversion {0} wird nicht unterstützt")]
+    Version(u32),
+    #[error("Datei ist zu groß")]
+    TooLarge,
+    #[error("Nur Webadressen (http/https) können gespeichert werden")]
+    UnsupportedUrl,
+    #[error("Zu viele Lesezeichen")]
+    TooManyBookmarks,
+    #[error("Eintrag nicht gefunden")]
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    /// Sekunden seit 1970 (UTC).
+    pub visited_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bookmark {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+    pub created_at: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Library {
+    /// Neueste zuerst.
+    history: Vec<HistoryEntry>,
+    /// Neueste zuerst.
+    bookmarks: Vec<Bookmark>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FileFormat {
+    version: u32,
+    #[serde(flatten)]
+    library: Library,
+}
+
+/// Prüft und normalisiert eine Adresse für die Ablage (ohne Fragment).
+fn clean_url(url: &str) -> Result<String, LibraryError> {
+    if url.len() > MAX_URL_CHARS {
+        return Err(LibraryError::UnsupportedUrl);
+    }
+    let mut parsed = Url::parse(url).map_err(|_| LibraryError::UnsupportedUrl)?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(LibraryError::UnsupportedUrl);
+    }
+    parsed.set_fragment(None);
+    // Zugangsdaten in der Adresse dürfen nie gespeichert werden.
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
+    Ok(parsed.to_string())
+}
+
+fn clean_title(title: &str, url: &str) -> String {
+    let trimmed: String = title.trim().chars().take(MAX_TITLE_CHARS).collect();
+    if trimmed.is_empty() {
+        url.chars().take(MAX_TITLE_CHARS).collect()
+    } else {
+        trimmed
+    }
+}
+
+impl Library {
+    pub fn history(&self) -> &[HistoryEntry] {
+        &self.history
+    }
+
+    pub fn bookmarks(&self) -> &[Bookmark] {
+        &self.bookmarks
+    }
+
+    /// Merkt sich einen Seitenbesuch. Nicht-Webadressen werden still ignoriert.
+    /// Wiederholte Besuche derselben Adresse hintereinander ergeben einen Eintrag.
+    pub fn record_visit(&mut self, url: &str, title: &str, now: u64) {
+        let Ok(url) = clean_url(url) else { return };
+        let title = clean_title(title, &url);
+
+        if let Some(first) = self.history.first_mut() {
+            if first.url == url {
+                first.title = title;
+                first.visited_at = now;
+                return;
+            }
+        }
+        self.history.insert(
+            0,
+            HistoryEntry {
+                id: Uuid::new_v4().to_string(),
+                title,
+                url,
+                visited_at: now,
+            },
+        );
+        self.history.truncate(MAX_HISTORY);
+    }
+
+    pub fn remove_history(&mut self, id: &str) -> Result<(), LibraryError> {
+        let before = self.history.len();
+        self.history.retain(|entry| entry.id != id);
+        if self.history.len() == before {
+            return Err(LibraryError::NotFound);
+        }
+        Ok(())
+    }
+
+    pub fn clear_history(&mut self) {
+        self.history.clear();
+    }
+
+    pub fn is_bookmarked(&self, url: &str) -> bool {
+        clean_url(url).is_ok_and(|url| self.bookmarks.iter().any(|b| b.url == url))
+    }
+
+    /// Setzt oder entfernt ein Lesezeichen. Gibt zurück, ob die Seite danach ein Lesezeichen ist.
+    pub fn toggle_bookmark(
+        &mut self,
+        url: &str,
+        title: &str,
+        now: u64,
+    ) -> Result<bool, LibraryError> {
+        let url = clean_url(url)?;
+        if let Some(position) = self.bookmarks.iter().position(|b| b.url == url) {
+            self.bookmarks.remove(position);
+            return Ok(false);
+        }
+        if self.bookmarks.len() >= MAX_BOOKMARKS {
+            return Err(LibraryError::TooManyBookmarks);
+        }
+        let title = clean_title(title, &url);
+        self.bookmarks.insert(
+            0,
+            Bookmark {
+                id: Uuid::new_v4().to_string(),
+                title,
+                url,
+                created_at: now,
+            },
+        );
+        Ok(true)
+    }
+
+    pub fn remove_bookmark(&mut self, id: &str) -> Result<(), LibraryError> {
+        let before = self.bookmarks.len();
+        self.bookmarks.retain(|bookmark| bookmark.id != id);
+        if self.bookmarks.len() == before {
+            return Err(LibraryError::NotFound);
+        }
+        Ok(())
+    }
+
+    /// Schreibt atomar, nur für den Besitzer lesbar.
+    pub fn save(&self, path: &Path) -> Result<(), LibraryError> {
+        let json = serde_json::to_string_pretty(&FileFormat {
+            version: VERSION,
+            library: self.clone(),
+        })?;
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        let tmp = path.with_extension("tmp");
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        options.open(&tmp)?.write_all(json.as_bytes())?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Lädt die Datei. Fehlt sie, ist die Bibliothek leer. Ungültige Einträge werden verworfen.
+    pub fn load(path: &Path) -> Result<Self, LibraryError> {
+        let metadata = match fs::metadata(path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if metadata.len() > MAX_FILE_BYTES {
+            return Err(LibraryError::TooLarge);
+        }
+        let file: FileFormat = serde_json::from_str(&fs::read_to_string(path)?)?;
+        if file.version != VERSION {
+            return Err(LibraryError::Version(file.version));
+        }
+        let mut library = file.library;
+        library
+            .history
+            .retain(|entry| clean_url(&entry.url).is_ok());
+        library
+            .bookmarks
+            .retain(|bookmark| clean_url(&bookmark.url).is_ok());
+        library.history.truncate(MAX_HISTORY);
+        library.bookmarks.truncate(MAX_BOOKMARKS);
+        Ok(library)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("andromeda-lib-{}-{name}", Uuid::new_v4()))
+    }
+
+    #[test]
+    fn visits_are_recorded_newest_first_and_deduplicated() {
+        let mut library = Library::default();
+        library.record_visit("https://a.example/", "A", 1);
+        library.record_visit("https://a.example/#top", "A neu", 2);
+        library.record_visit("https://b.example/", "B", 3);
+
+        assert_eq!(library.history().len(), 2);
+        assert_eq!(library.history()[0].title, "B");
+        assert_eq!(library.history()[1].title, "A neu");
+        assert_eq!(library.history()[1].visited_at, 2);
+    }
+
+    #[test]
+    fn non_web_urls_and_credentials_are_never_stored() {
+        let mut library = Library::default();
+        library.record_visit("javascript:alert(1)", "x", 1);
+        library.record_visit("file:///etc/passwd", "x", 1);
+        library.record_visit("andromeda://start", "x", 1);
+        assert!(library.history().is_empty());
+
+        library.record_visit("https://nutzer:geheim@a.example/pfad?x=1#frag", "", 1);
+        let entry = &library.history()[0];
+        assert_eq!(entry.url, "https://a.example/pfad?x=1");
+        assert!(!entry.url.contains("geheim"));
+        assert_eq!(entry.title, entry.url);
+    }
+
+    #[test]
+    fn history_is_capped_and_titles_truncated() {
+        let mut library = Library::default();
+        for index in 0..(MAX_HISTORY + 50) {
+            library.record_visit(
+                &format!("https://site{index}.example/"),
+                &"t".repeat(500),
+                index as u64,
+            );
+        }
+        assert_eq!(library.history().len(), MAX_HISTORY);
+        assert_eq!(library.history()[0].title.chars().count(), MAX_TITLE_CHARS);
+    }
+
+    #[test]
+    fn bookmarks_toggle_and_remove() {
+        let mut library = Library::default();
+        assert!(
+            library
+                .toggle_bookmark("https://a.example/", "A", 1)
+                .unwrap()
+        );
+        assert!(library.is_bookmarked("https://a.example/#x"));
+        assert!(
+            !library
+                .toggle_bookmark("https://a.example/", "A", 2)
+                .unwrap()
+        );
+        assert!(library.bookmarks().is_empty());
+
+        library
+            .toggle_bookmark("https://b.example/", "B", 3)
+            .unwrap();
+        let id = library.bookmarks()[0].id.clone();
+        library.remove_bookmark(&id).unwrap();
+        assert!(matches!(
+            library.remove_bookmark(&id),
+            Err(LibraryError::NotFound)
+        ));
+        assert!(matches!(
+            library.toggle_bookmark("ftp://x.example/", "x", 1),
+            Err(LibraryError::UnsupportedUrl)
+        ));
+    }
+
+    #[test]
+    fn history_entries_can_be_removed_and_cleared() {
+        let mut library = Library::default();
+        library.record_visit("https://a.example/", "A", 1);
+        library.record_visit("https://b.example/", "B", 2);
+        let id = library.history()[0].id.clone();
+        library.remove_history(&id).unwrap();
+        assert_eq!(library.history().len(), 1);
+        library.clear_history();
+        assert!(library.history().is_empty());
+    }
+
+    #[test]
+    fn save_and_load_roundtrip_owner_only() {
+        let path = temp_path("library.json");
+        let mut library = Library::default();
+        library.record_visit("https://a.example/", "A", 1);
+        library
+            .toggle_bookmark("https://b.example/", "B", 2)
+            .unwrap();
+        library.save(&path).unwrap();
+
+        assert_eq!(Library::load(&path).unwrap(), library);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn missing_file_is_empty_and_bad_files_are_errors() {
+        assert_eq!(
+            Library::load(&temp_path("fehlt.json")).unwrap(),
+            Library::default()
+        );
+
+        let bad = temp_path("bad.json");
+        fs::write(&bad, "{ kein json").unwrap();
+        assert!(Library::load(&bad).is_err());
+        fs::write(&bad, r#"{"version":99,"history":[],"bookmarks":[]}"#).unwrap();
+        assert!(matches!(
+            Library::load(&bad),
+            Err(LibraryError::Version(99))
+        ));
+        let _ = fs::remove_file(bad);
+    }
+
+    #[test]
+    fn loading_drops_dangerous_entries() {
+        let path = temp_path("evil.json");
+        fs::write(
+            &path,
+            r#"{"version":1,"history":[{"id":"1","title":"x","url":"javascript:alert(1)","visited_at":1},
+            {"id":"2","title":"ok","url":"https://ok.example/","visited_at":2}],"bookmarks":[]}"#,
+        )
+        .unwrap();
+        let library = Library::load(&path).unwrap();
+        assert_eq!(library.history().len(), 1);
+        let _ = fs::remove_file(path);
+    }
+}

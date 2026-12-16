@@ -1,0 +1,11 @@
+[package]
+name = "webkit-filter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Andromeda – WebKit-Content-Blocker (einziger Ort mit unsafe-Code, nur Linux)"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "=3.1.0"
+webkit2gtk-sys = "=3.1.0"
