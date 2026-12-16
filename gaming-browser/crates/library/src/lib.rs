@@ -5,7 +5,6 @@
 //! (Unix `0600`), atomares Schreiben. Im Privatmodus ruft der Host `record_visit`/`save` nicht auf.
 
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +29,8 @@ pub enum LibraryError {
     Version(u32),
     #[error("Datei ist zu groß")]
     TooLarge,
+    #[error("Verschlüsselung: {0}")]
+    Crypto(#[from] secure_store::StoreError),
     #[error("Nur Webadressen (http/https) können gespeichert werden")]
     UnsupportedUrl,
     #[error("Zu viele Lesezeichen")]
@@ -249,30 +250,37 @@ impl Library {
 
     /// Schreibt atomar, nur für den Besitzer lesbar.
     pub fn save(&self, path: &Path) -> Result<(), LibraryError> {
+        self.save_with_key(path, None)
+    }
+
+    /// Wie [`Library::save`]; mit Schlüssel wird die Datei verschlüsselt.
+    pub fn save_with_key(
+        &self,
+        path: &Path,
+        key: Option<&secure_store::Key>,
+    ) -> Result<(), LibraryError> {
         let json = serde_json::to_string_pretty(&FileFormat {
             version: VERSION,
             library: self.clone(),
         })?;
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-        let tmp = path.with_extension("tmp");
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        options.open(&tmp)?.write_all(json.as_bytes())?;
-        fs::rename(&tmp, path)?;
+        let bytes = match key {
+            Some(key) => secure_store::seal(key, json.as_bytes())?,
+            None => json.into_bytes(),
+        };
+        secure_store::write_atomic_private(path, &bytes)?;
         Ok(())
     }
 
     /// Lädt die Datei. Fehlt sie, ist die Bibliothek leer. Ungültige Einträge werden verworfen.
     pub fn load(path: &Path) -> Result<Self, LibraryError> {
+        Self::load_with_key(path, None)
+    }
+
+    /// Wie [`Library::load`]; liest verschlüsselte und alte Klartextdateien.
+    pub fn load_with_key(
+        path: &Path,
+        key: Option<&secure_store::Key>,
+    ) -> Result<Self, LibraryError> {
         let metadata = match fs::metadata(path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -283,7 +291,12 @@ impl Library {
         if metadata.len() > MAX_FILE_BYTES {
             return Err(LibraryError::TooLarge);
         }
-        let file: FileFormat = serde_json::from_str(&fs::read_to_string(path)?)?;
+        let raw = fs::read(path)?;
+        let plain = match key {
+            Some(key) => secure_store::open(key, &raw)?,
+            None => raw,
+        };
+        let file: FileFormat = serde_json::from_slice(&plain)?;
         if file.version != VERSION {
             return Err(LibraryError::Version(file.version));
         }
