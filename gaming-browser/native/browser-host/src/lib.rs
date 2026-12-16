@@ -7,7 +7,7 @@ use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
 use ipc_contract::{
     BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, Response,
-    SearchEngineDto, ShieldsLevelDto, StateDto, TabDto,
+    SearchEngineDto, ShieldsLevelDto, StateDto, SuggestionDto, TabDto,
 };
 use library::Library;
 use licensing::{Edition, Feature};
@@ -225,6 +225,22 @@ impl Host {
             Command::ClearHistory => {
                 self.library.clear_history();
                 self.library_changed();
+            }
+
+            Command::Suggest { query } => {
+                // Im Privatmodus gibt es keine Vorschläge aus dem Verlauf (nur Lesezeichen).
+                let items = self
+                    .library
+                    .suggest(&query, 6)
+                    .into_iter()
+                    .filter(|item| !self.private_mode || item.bookmarked)
+                    .map(|item| SuggestionDto {
+                        title: item.title,
+                        url: item.url,
+                        bookmarked: item.bookmarked,
+                    })
+                    .collect();
+                return Ok(Response::Suggestions { items });
             }
 
             Command::GetLibrary => {
@@ -917,6 +933,35 @@ mod tests {
                 .downloads
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn suggestions_come_over_ipc_and_hide_history_in_private_mode() {
+        let mut host = host();
+        let id = visit(&mut host, "https://poki.com/", "Poki Spiele");
+        host.handle(Command::ToggleBookmark { tab_id: id });
+        visit_new_tab(&mut host, "https://pokemon.example/", "Pokemon");
+
+        let Response::Suggestions { items } = host.handle(Command::Suggest {
+            query: "pok".into(),
+        }) else {
+            panic!("Vorschläge erwartet");
+        };
+        assert_eq!(items.len(), 2);
+
+        host.handle(Command::SetPrivateMode { enabled: true });
+        let Response::Suggestions { items } = host.handle(Command::Suggest {
+            query: "pok".into(),
+        }) else {
+            panic!("Vorschläge erwartet");
+        };
+        assert_eq!(items.len(), 1, "im Privatmodus nur Lesezeichen");
+        assert!(items[0].bookmarked);
+    }
+
+    fn visit_new_tab(host: &mut Host, url: &str, title: &str) {
+        host.handle(Command::CreateTab { url: None });
+        visit(host, url, title);
     }
 
     #[test]
