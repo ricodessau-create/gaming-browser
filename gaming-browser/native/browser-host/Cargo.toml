@@ -27,3 +27,4 @@ downloads.workspace = true
 network-engine.workspace = true
 resource-manager.workspace = true
 session-manager.workspace = true
+secure-store = { path = "../../crates/secure-store" }

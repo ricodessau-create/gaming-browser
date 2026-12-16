@@ -31,15 +31,27 @@ pub struct Host {
     library_path: Option<PathBuf>,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
+    /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
+    key: Option<secure_store::Key>,
 }
 
 impl Host {
     /// Neuer Host. Mit `session_path` wird die Sitzung geladen und nach
     /// jeder Änderung gespeichert.
     pub fn new(session_path: Option<PathBuf>, edition: Edition) -> Self {
+        Self::with_key(session_path, edition, None)
+    }
+
+    /// Wie [`Host::new`]; mit Schlüssel werden `session.json` und `library.json` verschlüsselt.
+    /// Alte Klartextdateien werden gelesen und beim nächsten Speichern verschlüsselt.
+    pub fn with_key(
+        session_path: Option<PathBuf>,
+        edition: Edition,
+        key: Option<secure_store::Key>,
+    ) -> Self {
         let state = match &session_path {
             Some(path) if edition.allows(Feature::SessionRestore) => {
-                session_manager::load(path).unwrap_or_default()
+                session_manager::load_with_key(path, key.as_ref()).unwrap_or_default()
             }
             _ => BrowserState::default(),
         };
@@ -49,7 +61,7 @@ impl Host {
             .map(|path| path.with_file_name("library.json"));
         let library = library_path
             .as_deref()
-            .and_then(|path| Library::load(path).ok())
+            .and_then(|path| Library::load_with_key(path, key.as_ref()).ok())
             .unwrap_or_default();
 
         Self {
@@ -64,6 +76,7 @@ impl Host {
             library_path,
             library_revision: 0,
             downloads: Vec::new(),
+            key,
         }
     }
 
@@ -285,7 +298,7 @@ impl Host {
                 self.library_revision += 1;
                 if let Some(path) = &self.library_path {
                     // Löschen gilt auch im Privatmodus für das, was bereits auf der Platte liegt.
-                    let _ = self.library.save(path);
+                    let _ = self.library.save_with_key(path, self.key.as_ref());
                 }
                 if let Some(path) = &self.session_path {
                     let _ = std::fs::remove_file(path);
@@ -398,7 +411,7 @@ impl Host {
         }
         if let Some(path) = &self.library_path {
             // Fehler beim Sichern dürfen den Browser nicht stören.
-            let _ = self.library.save(path);
+            let _ = self.library.save_with_key(path, self.key.as_ref());
         }
     }
 
@@ -409,7 +422,7 @@ impl Host {
         if let Some(path) = &self.session_path {
             if self.edition.allows(Feature::SessionRestore) {
                 // Fehler beim Sichern dürfen den Browser nicht stören.
-                let _ = session_manager::save(path, &self.state);
+                let _ = session_manager::save_with_key(path, &self.state, self.key.as_ref());
             }
         }
     }
@@ -980,5 +993,55 @@ mod tests {
 
         assert_eq!(state.tabs.len(), 2);
         assert_eq!(state.tabs[1].url, "https://example.com/");
+    }
+
+    #[test]
+    fn session_and_library_are_encrypted_on_disk_and_legacy_is_migrated() {
+        let dir = std::env::temp_dir().join(format!("andv-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let session = dir.join("session.json");
+        let key = || Some(secure_store::Key::from_bytes([7u8; 32]));
+
+        // Alte Klartext-Sitzung.
+        let mut plain = Host::new(Some(session.clone()), Edition::Free);
+        plain.handle(Command::CreateTab {
+            url: Some("https://geheim-klartext.example/".into()),
+        });
+        assert!(
+            std::fs::read_to_string(&session)
+                .unwrap()
+                .contains("geheim-klartext")
+        );
+
+        // Mit Schlüssel: wird gelesen und beim nächsten Speichern verschlüsselt.
+        let mut host = Host::with_key(Some(session.clone()), Edition::Free, key());
+        assert!(
+            host.state
+                .tabs
+                .iter()
+                .any(|t| t.url.contains("geheim-klartext"))
+        );
+        host.handle(Command::CreateTab {
+            url: Some("https://geheim-neu.example/".into()),
+        });
+        let raw = std::fs::read(&session).unwrap();
+        assert!(raw.starts_with(b"ANDV1"));
+        assert!(!raw.windows(6).any(|w| w == b"geheim"));
+
+        // Neustart mit demselben Schlüssel stellt alles wieder her.
+        let again = Host::with_key(Some(session), Edition::Free, key());
+        assert!(
+            again
+                .state
+                .tabs
+                .iter()
+                .any(|t| t.url.contains("geheim-neu"))
+        );
+
+        // Auch die Bibliothek wird nur verschlüsselt geschrieben.
+        host.handle(Command::ClearHistory);
+        let lib_raw = std::fs::read(dir.join("library.json")).unwrap();
+        assert!(lib_raw.starts_with(b"ANDV1"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

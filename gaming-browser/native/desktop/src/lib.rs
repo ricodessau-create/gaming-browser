@@ -445,9 +445,19 @@ pub fn run() {
                 .ok()
                 .map(|dir| dir.join("session.json"));
 
+            // Schlüssel für die lokalen Dateien. Fehlt er, startet der Browser lieber
+            // ohne Sitzung/Verlauf zu schreiben als im Klartext (None = Klartext nur in Tests).
+            let key = app.path().app_data_dir().ok().and_then(|dir| {
+                use secure_store::KeyProvider;
+                secure_store::FileKeyProvider::new(dir.join("store.key"))
+                    .key()
+                    .ok()
+            });
+            let session_path = key.as_ref().and(session_path);
+
             app.manage(AppState {
                 pending_downloads: Mutex::new(HashMap::new()),
-                host: Mutex::new(Host::new(session_path, Edition::Free)),
+                host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),
                 serial: Mutex::new(()),
             });

@@ -42,6 +42,9 @@ pub enum SessionError {
 
     #[error("Sitzungsdatei ist unplausibel groß")]
     TooLarge,
+
+    #[error("Verschlüsselung: {0}")]
+    Crypto(#[from] secure_store::StoreError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,51 +144,52 @@ impl SessionSnapshot {
 
 /// Schreibt die Sitzung atomar in `path`.
 pub fn save(path: &Path, state: &BrowserState) -> Result<(), SessionError> {
+    save_with_key(path, state, None)
+}
+
+/// Wie [`save`]; mit Schlüssel wird die Datei verschlüsselt.
+pub fn save_with_key(
+    path: &Path,
+    state: &BrowserState,
+    key: Option<&secure_store::Key>,
+) -> Result<(), SessionError> {
     let snapshot = SessionSnapshot::from_state(state);
     let json = serde_json::to_string_pretty(&snapshot)?;
 
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
-    }
-
-    let tmp_path = path.with_extension("tmp");
-    write_private(&tmp_path, json.as_bytes())?;
-    fs::rename(&tmp_path, path)?;
-
+    let bytes = match key {
+        Some(key) => secure_store::seal(key, json.as_bytes())?,
+        None => json.into_bytes(),
+    };
+    secure_store::write_atomic_private(path, &bytes)?;
     Ok(())
-}
-
-/// Schreibt die Datei nur für den Besitzer lesbar (Verlauf ist privat).
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)
 }
 
 /// Lädt eine Sitzung. Fehlt die Datei, startet der Browser mit der Startseite.
 pub fn load(path: &Path) -> Result<BrowserState, SessionError> {
+    load_with_key(path, None)
+}
+
+/// Wie [`load`]; mit Schlüssel werden verschlüsselte Dateien gelesen (alte Klartextdateien auch).
+pub fn load_with_key(
+    path: &Path,
+    key: Option<&secure_store::Key>,
+) -> Result<BrowserState, SessionError> {
     match fs::metadata(path) {
         Ok(meta) if meta.len() > MAX_FILE_BYTES => return Err(SessionError::TooLarge),
         _ => {}
     }
 
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
+    let raw = match fs::read(path) {
+        Ok(raw) => raw,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BrowserState::default()),
         Err(error) => return Err(error.into()),
     };
 
-    let snapshot: SessionSnapshot = serde_json::from_str(&text)?;
+    let plain = match key {
+        Some(key) => secure_store::open(key, &raw)?,
+        None => raw,
+    };
+    let snapshot: SessionSnapshot = serde_json::from_slice(&plain)?;
 
     if snapshot.version != SNAPSHOT_VERSION {
         return Err(SessionError::UnsupportedVersion(snapshot.version));

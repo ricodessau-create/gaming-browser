@@ -11,3 +11,4 @@ serde_json.workspace = true
 uuid.workspace = true
 url.workspace = true
 thiserror.workspace = true
+secure-store = { path = "../secure-store" }

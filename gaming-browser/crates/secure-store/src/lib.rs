@@ -1,0 +1,204 @@
+//! Verschlüsselte lokale Dateien (ChaCha20-Poly1305).
+//!
+//! Dateiformat: `ANDV1` + 12 Byte Nonce + Chiffretext (inkl. 16 Byte Tag).
+//! Der Schlüssel kommt von einem [`KeyProvider`]; aktuell eine Schlüsseldatei
+//! (Modus 0600). Ein OS-Schlüsselbund ist als weiterer Provider vorgesehen.
+#![forbid(unsafe_code)]
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{ChaCha20Poly1305, Key as AeadKey, Nonce};
+
+const MAGIC: &[u8] = b"ANDV1";
+const NONCE_LEN: usize = 12;
+const KEY_LEN: usize = 32;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("E/A-Fehler: {0}")]
+    Io(#[from] io::Error),
+    #[error("Zufallszahlen nicht verfügbar")]
+    Random,
+    #[error("Datei ist beschädigt oder der Schlüssel passt nicht")]
+    Decrypt,
+    #[error("Schlüsseldatei ist ungültig")]
+    BadKey,
+}
+
+/// 256-Bit-Schlüssel. Wird beim Löschen überschrieben und nie ausgegeben.
+pub struct Key([u8; KEY_LEN]);
+
+impl Key {
+    pub fn generate() -> Result<Self, StoreError> {
+        let mut bytes = [0u8; KEY_LEN];
+        getrandom::fill(&mut bytes).map_err(|_| StoreError::Random)?;
+        Ok(Self(bytes))
+    }
+
+    pub fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {
+        Self(bytes)
+    }
+}
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        self.0.fill(0);
+    }
+}
+
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Key(<verborgen>)")
+    }
+}
+
+/// Liefert den Schlüssel (Schlüsseldatei, später OS-Schlüsselbund).
+pub trait KeyProvider {
+    fn key(&self) -> Result<Key, StoreError>;
+}
+
+/// Schlüssel in einer Datei (Modus 0600); wird beim ersten Start angelegt.
+pub struct FileKeyProvider {
+    path: PathBuf,
+}
+
+impl FileKeyProvider {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+}
+
+impl KeyProvider for FileKeyProvider {
+    fn key(&self) -> Result<Key, StoreError> {
+        match fs::read(&self.path) {
+            Ok(bytes) => {
+                let array: [u8; KEY_LEN] = bytes.try_into().map_err(|_| StoreError::BadKey)?;
+                Ok(Key::from_bytes(array))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let key = Key::generate()?;
+                if let Some(parent) = self.path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                write_private(&self.path, &key.0)?;
+                Ok(key)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
+pub fn seal(key: &Key, plaintext: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let cipher = ChaCha20Poly1305::new(AeadKey::from_slice(&key.0));
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::fill(&mut nonce).map_err(|_| StoreError::Random)?;
+    let ciphertext = cipher
+        .encrypt(Nonce::from_slice(&nonce), plaintext)
+        .map_err(|_| StoreError::Decrypt)?;
+    let mut out = Vec::with_capacity(MAGIC.len() + NONCE_LEN + ciphertext.len());
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Entschlüsselt. Daten ohne Kennung gelten als alte Klartextdatei und werden
+/// unverändert zurückgegeben (Migration); beim nächsten Speichern werden sie verschlüsselt.
+pub fn open(key: &Key, data: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let Some(rest) = data.strip_prefix(MAGIC) else {
+        return Ok(data.to_vec());
+    };
+    if rest.len() < NONCE_LEN + 16 {
+        return Err(StoreError::Decrypt);
+    }
+    let (nonce, ciphertext) = rest.split_at(NONCE_LEN);
+    let cipher = ChaCha20Poly1305::new(AeadKey::from_slice(&key.0));
+    cipher
+        .decrypt(Nonce::from_slice(nonce), ciphertext)
+        .map_err(|_| StoreError::Decrypt)
+}
+
+/// Atomar schreiben, nur für den Besitzer lesbar.
+pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let tmp = path.with_extension("tmp");
+    write_private(&tmp, bytes)?;
+    fs::rename(&tmp, path)
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip_and_no_plaintext() {
+        let key = Key::generate().unwrap();
+        let sealed = seal(&key, b"https://geheim.example/").unwrap();
+        assert!(sealed.starts_with(MAGIC));
+        assert!(!sealed.windows(6).any(|w| w == b"geheim"));
+        assert_eq!(open(&key, &sealed).unwrap(), b"https://geheim.example/");
+    }
+
+    #[test]
+    fn nonce_differs_every_time() {
+        let key = Key::generate().unwrap();
+        assert_ne!(seal(&key, b"x").unwrap(), seal(&key, b"x").unwrap());
+    }
+
+    #[test]
+    fn wrong_key_and_tampering_fail() {
+        let key = Key::generate().unwrap();
+        let other = Key::generate().unwrap();
+        let mut sealed = seal(&key, b"daten").unwrap();
+        assert!(open(&other, &sealed).is_err());
+        let last = sealed.len() - 1;
+        sealed[last] ^= 1;
+        assert!(open(&key, &sealed).is_err());
+        assert!(open(&key, b"ANDV1kurz").is_err());
+    }
+
+    #[test]
+    fn legacy_plaintext_passes_through() {
+        let key = Key::generate().unwrap();
+        assert_eq!(open(&key, b"{\"a\":1}").unwrap(), b"{\"a\":1}");
+    }
+
+    #[test]
+    fn file_key_is_created_once_with_0600() {
+        let dir = std::env::temp_dir().join(format!("andv-key-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let provider = FileKeyProvider::new(dir.join("store.key"));
+        let first = seal(&provider.key().unwrap(), b"a").unwrap();
+        assert_eq!(open(&provider.key().unwrap(), &first).unwrap(), b"a");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join("store.key"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        fs::write(dir.join("store.key"), b"kurz").unwrap();
+        assert!(matches!(provider.key(), Err(StoreError::BadKey)));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
