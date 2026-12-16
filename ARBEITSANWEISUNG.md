@@ -108,3 +108,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Schritt 4: Verlauf + Lesezeichen (Crate `library`, Host-Befehle, UI), live getestet.
 - Schritt 5: Downloads (Crate `downloads`, Host, Panel, Warnung); Lücke „wry erlaubt jeden Download“ geschlossen.
 - Schritt 6: Adressleisten-Vorschläge (Crate `library`, Host, UI), live getestet. PR #2 nach `main` gemergt.
+
+- 16.12. (Schritt 7): UI zeigt den Shields-Zähler nur noch, wenn er > 0 ist (nativ liefert WebKit keine Trefferdaten → vorher irreführend "0 blockiert"); sonst "Schutz aktiv". Zähler-Punkt in der Todo-Liste bleibt offen (echte Zählung bräuchte eigenen Request-Hook, z. B. WebKit-Content-Blocker-Notifications gibt es nicht).

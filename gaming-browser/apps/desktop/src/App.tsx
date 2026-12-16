@@ -565,7 +565,7 @@ export default function App() {
                     <span className={`status-dot ${state.shieldsLevel === "off" ? "" : "active"}`} />
                     {state.shieldsLevel === "off"
                       ? "Shields aus"
-                      : `Shields ${state.shieldsLevel === "strict" ? "strikt" : "Standard"} · ${state.blockedCount} blockiert`}
+                      : `Shields ${state.shieldsLevel === "strict" ? "strikt" : "Standard"}${state.blockedCount > 0 ? ` · ${state.blockedCount} blockiert` : ""}`}
                   </div>
                 </article>
               </div>
