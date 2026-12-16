@@ -55,6 +55,14 @@ pub struct Bookmark {
     pub created_at: u64,
 }
 
+/// Ein Vorschlag für die Adressleiste.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub title: String,
+    pub url: String,
+    pub bookmarked: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Library {
     /// Neueste zuerst.
@@ -127,6 +135,62 @@ impl Library {
             },
         );
         self.history.truncate(MAX_HISTORY);
+    }
+
+    /// Vorschläge für die Adressleiste aus Lesezeichen und Verlauf (nur lokal).
+    ///
+    /// Treffer in Titel oder Adresse, ohne Groß-/Kleinschreibung. Reihenfolge: Lesezeichen vor
+    /// Verlauf, Adressen die mit der Eingabe beginnen (ohne `https://`/`www.`) vor sonstigen
+    /// Treffern, jeweils neueste zuerst. Doppelte Adressen erscheinen nur einmal.
+    pub fn suggest(&self, query: &str, limit: usize) -> Vec<Suggestion> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() || limit == 0 || query.chars().count() > MAX_URL_CHARS {
+            return Vec::new();
+        }
+        let strip = |url: &str| {
+            url.trim_start_matches("https://")
+                .trim_start_matches("http://")
+                .trim_start_matches("www.")
+                .to_lowercase()
+        };
+
+        let mut scored: Vec<(u8, Suggestion)> = Vec::new();
+        let mut push = |title: &str, url: &str, bookmarked: bool| {
+            if scored.iter().any(|(_, existing)| existing.url == url) {
+                return;
+            }
+            let plain = strip(url);
+            let matches_url = plain.contains(&query);
+            if !matches_url && !title.to_lowercase().contains(&query) {
+                return;
+            }
+            let rank = match (bookmarked, plain.starts_with(&query)) {
+                (true, true) => 0,
+                (false, true) => 1,
+                (true, false) => 2,
+                (false, false) => 3,
+            };
+            scored.push((
+                rank,
+                Suggestion {
+                    title: title.to_string(),
+                    url: url.to_string(),
+                    bookmarked,
+                },
+            ));
+        };
+        for bookmark in &self.bookmarks {
+            push(&bookmark.title, &bookmark.url, true);
+        }
+        for entry in &self.history {
+            push(&entry.title, &entry.url, false);
+        }
+        scored.sort_by_key(|(rank, _)| *rank); // stabil: Reihenfolge „neueste zuerst“ bleibt
+        scored
+            .into_iter()
+            .take(limit)
+            .map(|(_, suggestion)| suggestion)
+            .collect()
     }
 
     pub fn remove_history(&mut self, id: &str) -> Result<(), LibraryError> {
@@ -381,5 +445,29 @@ mod tests {
         let library = Library::load(&path).unwrap();
         assert_eq!(library.history().len(), 1);
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn suggestions_rank_bookmarks_and_prefixes_first_and_dedupe() {
+        let mut library = Library::default();
+        library.record_visit("https://www.rust-lang.org/", "Rust Programming Language", 1);
+        library.record_visit("https://docs.example/rust-guide", "Anleitung", 2);
+        library.record_visit("https://poki.com/", "Poki Spiele", 3);
+        library
+            .toggle_bookmark("https://docs.example/rust-guide", "Rust Guide", 4)
+            .unwrap();
+
+        let hits = library.suggest("rust", 10);
+        assert_eq!(hits.len(), 2, "Duplikat (Lesezeichen + Verlauf) nur einmal");
+        // Lesezeichen mit Treffer nur in der Adresse (nicht am Anfang) rangiert nach Präfix-Treffer im Verlauf? Nein:
+        // Rang: (Lesezeichen, kein Präfix)=2 < (Verlauf, Präfix)=1 → Präfix-Verlauf zuerst.
+        assert_eq!(hits[0].url, "https://www.rust-lang.org/");
+        assert!(!hits[0].bookmarked);
+        assert!(hits[1].bookmarked);
+
+        assert_eq!(library.suggest("POKI", 5)[0].url, "https://poki.com/");
+        assert!(library.suggest("   ", 5).is_empty());
+        assert!(library.suggest("nichts-passt", 5).is_empty());
+        assert_eq!(library.suggest("rust", 1).len(), 1);
     }
 }

@@ -80,6 +80,10 @@ pub enum Command {
     ClearHistory,
     /// Verlauf und Lesezeichen abrufen (Antwort: `library`).
     GetLibrary,
+    /// Adressleisten-Vorschläge aus Lesezeichen und Verlauf (Antwort: `suggestions`).
+    Suggest {
+        query: String,
+    },
     /// Löscht Tabs, Verlauf und die gespeicherte Sitzung; die Engine-Daten (Cookies, Cache)
     /// löscht die native Hülle.
     ClearBrowsingData,
@@ -146,6 +150,14 @@ pub struct HistoryItemDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SuggestionDto {
+    pub title: String,
+    pub url: String,
+    pub bookmarked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BookmarkDto {
     pub id: String,
     pub title: String,
@@ -199,6 +211,9 @@ pub struct StateDto {
 )]
 pub enum Response {
     State(StateDto),
+    Suggestions {
+        items: Vec<SuggestionDto>,
+    },
     Library {
         history: Vec<HistoryItemDto>,
         bookmarks: Vec<BookmarkDto>,

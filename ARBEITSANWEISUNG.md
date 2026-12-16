@@ -4,7 +4,7 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeits
 Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
 
-## ⚠️ Noch zu erledigen (Stand: aktuell, nach Schritt 4)
+## ⚠️ Noch zu erledigen (Stand: aktuell, nach Schritt 6)
 
 Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
@@ -18,14 +18,14 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Funktionen**
 - [ ] Downloads: Fortschrittsanzeige, „Datei im Ordner zeigen“, Abbrechen, Nachfrage bei gefährlichen Typen (Grundfunktion + Warnung sind fertig, siehe unten).
-- [ ] Adressleisten-Vorschläge aus Verlauf/Lesezeichen; Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML).
+- [ ] Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML). (Adressleisten-Vorschläge sind fertig, siehe Schritt 6.)
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
 - [ ] Installer/Auto-Update, Windows/macOS-Builds und -Tests (bisher nur Linux/WebKitGTK getestet).
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen, Sitzungswiederherstellung nach Neustart, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware.
 
-**Git:** Arbeit liegt auf `claude/andromeda-core` (PR #2), `main` ist noch unverändert, bis PR #2 gemergt wird (Merge nur auf ausdrückliche Anweisung von Rico). PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
+**Git:** PR #2 wurde am 16.12. auf ausdrückliche Anweisung von Rico nach `main` gemergt (`ef5c2e0`). Weiterarbeit auf `claude/andromeda-core` (bzw. neuem Branch ab `main`), Merge nach `main` nur auf ausdrückliche Anweisung von Rico (per PR). PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
 
 Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
 
@@ -85,6 +85,13 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - **WICHTIG (Sicherheitslücke gefunden und geschlossen):** wry registriert standardmäßig einen Download-Handler, der **jeden** Download erlaubt (`download_started_handler: Some(|_,_| true)`). Unter Linux entscheidet der **zuerst registrierte** Handler des gemeinsamen `WebContext` für alle Webviews – das ist die **UI-Webview**. Darum muss `.on_download(...)` auch am UI-WebviewBuilder hängen (siehe `run()`), sonst greifen die Regeln nicht und Dateien landen z. B. im Arbeitsverzeichnis. Nach Änderungen an Webview-Erzeugung immer mit einem Server testen, der `Content-Disposition: attachment; filename="../../evil.exe"` sendet (Datei muss bereinigt im Download-Ordner landen, nie im cwd).
 - Offen: Windows/macOS ungetestet; Dateien werden mit Standardrechten gespeichert; keine Fortschrittsanzeige; kein Abbrechen.
 
+## Adressleisten-Vorschläge (Schritt 6, erledigt)
+- `Library::suggest(query, limit)` (crate `library`): Treffer in Titel/Adresse, Lesezeichen vor Verlauf, Adress-Präfix vor sonstigen Treffern, dedupliziert, nur lokal. Test `suggestions_rank_bookmarks_and_prefixes_first_and_dedupe`.
+- IPC: `Command::Suggest{query}` → `Response::Suggestions{items}` (max. 6). **Im Privatmodus nur Lesezeichen, kein Verlauf** (Host-Test).
+- UI (`App.tsx`): Liste unter der Adressleiste ab erster Eingabe (120 ms Entprellung), Pfeiltasten + Enter, Esc schließt, Klick per `onMouseDown`. Wichtig: die native Webview liegt über der UI, daher schiebt `marginTop` am `.page-viewport` die Seite nach unten, solange Vorschläge offen sind (sonst würde die Liste verdeckt). Der Hook für die Abfrage muss VOR dem frühen `return` in `App` stehen (ESLint `rules-of-hooks`).
+- Live verifiziert (Tippen „zwe" zeigt „★ Zwei").
+- Offen: Vorschläge für Suchbegriffe der Suchmaschine, Entfernen einzelner Vorschläge, Vorschlag-Hervorhebung des Treffers.
+
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
@@ -100,3 +107,4 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Schritt 3b: Privatmodus jetzt auch für Webview-Daten (incognito), Neuladen repariert, „Browserdaten löschen“, Select-Styling, Tests.
 - Schritt 4: Verlauf + Lesezeichen (Crate `library`, Host-Befehle, UI), live getestet.
 - Schritt 5: Downloads (Crate `downloads`, Host, Panel, Warnung); Lücke „wry erlaubt jeden Download“ geschlossen.
+- Schritt 6: Adressleisten-Vorschläge (Crate `library`, Host, UI), live getestet. PR #2 nach `main` gemergt.

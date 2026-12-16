@@ -23,9 +23,9 @@ import {
   X,
   Zap
 } from "lucide-react";
-import { START_PAGE, type TabDto } from "./bridge/contract";
+import { START_PAGE, type Suggestion, type TabDto } from "./bridge/contract";
 import { DownloadsPanel, GamePanel, LibraryPanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
-import { isTauri } from "./bridge/transport";
+import { isTauri, sendCommand } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
@@ -67,6 +67,9 @@ export default function App() {
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const addressRef = useRef<HTMLInputElement>(null);
+  const [addressFocused, setAddressFocused] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   usePageViewport(viewport);
 
@@ -75,6 +78,30 @@ export default function App() {
   const activeId = activeTab?.id;
   // Ein Entwurf gehört zu genau einem Tab und verfällt beim Tabwechsel.
   const draft = draftState && draftState.tabId === activeId ? draftState.text : null;
+
+  // Vorschläge aus Lesezeichen und Verlauf (nur lokal) – erst ab Eingabe, nie für die geladene Adresse.
+  const suggestionQuery = addressFocused && draft ? draft.trim() : "";
+  useEffect(() => {
+    if (!suggestionQuery) {
+      setSuggestions([]);
+      setSelectedSuggestion(-1);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void sendCommand({ type: "suggest", payload: { query: suggestionQuery } })
+        .then((response) => {
+          if (cancelled || response.type !== "suggestions") return;
+          setSuggestions(response.payload.items);
+          setSelectedSuggestion(-1);
+        })
+        .catch(() => undefined);
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [suggestionQuery]);
 
   function setDraft(text: string | null) {
     setDraftState(text === null || !activeId ? null : { tabId: activeId, text });
@@ -121,6 +148,7 @@ export default function App() {
   function navigate(input: string) {
     if (!activeId) return;
     setDraft(null);
+    setSuggestions([]);
     setReloadCount(0);
     void send({ type: "navigate", payload: { tabId: activeId, input } });
   }
@@ -270,9 +298,27 @@ export default function App() {
             ref={addressRef}
             value={addressValue}
             onChange={(event) => setDraft(event.target.value)}
+            onFocus={() => setAddressFocused(true)}
+            onBlur={() => setAddressFocused(false)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") setDraft(null);
+              if (event.key === "Escape") {
+                setDraft(null);
+                setSuggestions([]);
+              } else if (event.key === "ArrowDown" && suggestions.length > 0) {
+                event.preventDefault();
+                setSelectedSuggestion((index) => (index + 1) % suggestions.length);
+              } else if (event.key === "ArrowUp" && suggestions.length > 0) {
+                event.preventDefault();
+                setSelectedSuggestion((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
+              } else if (event.key === "Enter" && selectedSuggestion >= 0) {
+                event.preventDefault();
+                navigate(suggestions[selectedSuggestion].url);
+              }
             }}
+            role="combobox"
+            aria-expanded={suggestions.length > 0}
+            aria-controls="address-suggestions"
+            autoComplete="off"
             placeholder="Suche oder Adresse eingeben"
             aria-label="Adresse oder Suchbegriff"
             spellCheck={false}
@@ -280,6 +326,29 @@ export default function App() {
           <button type="submit" className="address-search" aria-label="Öffnen">
             <Search size={17} />
           </button>
+          {suggestions.length > 0 && (
+            <ul className="suggestions" id="address-suggestions" role="listbox">
+              {suggestions.map((item, index) => (
+                <li key={item.url} role="option" aria-selected={index === selectedSuggestion}>
+                  <button
+                    type="button"
+                    className={`suggestion ${index === selectedSuggestion ? "selected" : ""}`}
+                    // mousedown statt click: sonst schließt der Fokusverlust die Liste zuerst.
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      navigate(item.url);
+                    }}
+                  >
+                    <span className="suggestion-title">
+                      {item.bookmarked ? "★ " : ""}
+                      {item.title}
+                    </span>
+                    <span className="suggestion-url">{item.url}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </form>
 
         <div className="toolbar-right">
@@ -506,7 +575,11 @@ export default function App() {
             <div
               className="page-viewport"
               ref={setViewport}
-              style={{ marginRight: panel ? 316 : 0 }}
+              style={{
+                marginRight: panel ? 316 : 0,
+                // Die native Webview liegt über der UI: bei offener Vorschlagsliste Platz lassen.
+                marginTop: suggestions.length > 0 ? suggestions.length * 46 + 8 : 0,
+              }}
             />
           ) : canFrame(activeTab.url) ? (
             <div className="page-frame">

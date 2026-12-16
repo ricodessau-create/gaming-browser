@@ -28,6 +28,7 @@ export type Command =
   | { type: "removeHistoryEntry"; payload: { id: string } }
   | { type: "clearHistory" }
   | { type: "getLibrary" }
+  | { type: "suggest"; payload: { query: string } }
   | { type: "reload"; payload: { tabId: string } }
   | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
   | { type: "setPrivateMode"; payload: { enabled: boolean } }
@@ -72,11 +73,13 @@ export type DownloadItem = {
   status: "inProgress" | "done" | "failed";
   dangerous: boolean;
 };
+export type Suggestion = { title: string; url: string; bookmarked: boolean };
 export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
 export type BookmarkItem = { id: string; title: string; url: string };
 
 export type Response =
   | { type: "state"; payload: StateDto }
+  | { type: "suggestions"; payload: { items: Suggestion[] } }
   | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
   | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
   | { type: "error"; payload: { message: string } };
