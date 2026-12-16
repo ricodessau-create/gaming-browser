@@ -25,7 +25,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen, Sitzungswiederherstellung nach Neustart, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware.
 
-**Git:** PR #2 wurde am 16.12. auf ausdrückliche Anweisung von Rico nach `main` gemergt (`ef5c2e0`). Weiterarbeit auf `claude/andromeda-core` (bzw. neuem Branch ab `main`), Merge nach `main` nur auf ausdrückliche Anweisung von Rico (per PR). PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
+**Git:** PR #2 wurde am 16.12. auf ausdrückliche Anweisung von Rico nach `main` gemergt (`ef5c2e0`). **Standing-Anweisung von Rico (16.12.): Änderungen immer sofort nach `main` mergen** – nach jedem Schritt: auf `claude/andromeda-core` committen/pushen, PR gegen `main` anlegen (`gh api repos/ricodessau-create/gaming-browser/pulls`) und direkt mergen (`PUT .../pulls/<nr>/merge`, merge_method=merge). Danach `git pull origin main` bzw. Branch auf `main` aktualisieren. PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
 
 Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
 
