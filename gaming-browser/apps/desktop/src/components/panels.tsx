@@ -29,7 +29,7 @@ export function ShieldsPanel({ state, send }: PanelProps) {
       <div className="panel-heading">
         <Shield size={18} />
         <strong>Shields</strong>
-        <span className="panel-counter">{state.blockedCount} blockiert</span>
+        <span className="panel-counter">{state.blockedCount > 0 ? `${state.blockedCount} blockiert` : "Schutz aktiv"}</span>
       </div>
 
       <div className="segmented" role="radiogroup" aria-label="Shields-Stufe">
