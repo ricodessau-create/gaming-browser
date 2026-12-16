@@ -17,7 +17,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [ ] Filter-Fehler: aktuell „fail-open“ (Seite lädt ungefiltert, nur Warnung) – überlegen, ob für Strikt „fail-closed“ gelten soll.
 
 **Funktionen**
-- [ ] Downloads (Panel, sichere Ablage, Dateityp-Warnungen) – Seitenleiste „Downloads“ ist noch deaktiviert.
+- [ ] Downloads: Fortschrittsanzeige, „Datei im Ordner zeigen“, Abbrechen, Nachfrage bei gefährlichen Typen (Grundfunktion + Warnung sind fertig, siehe unten).
 - [ ] Adressleisten-Vorschläge aus Verlauf/Lesezeichen; Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML).
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
@@ -78,6 +78,13 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - UI: Stern in der Adressleiste, Seitenleisten-Einträge „Verlauf“/„Lesezeichen“ öffnen `LibraryPanel` (Klick öffnet im aktiven Tab, X entfernt, „Leeren“). Live verifiziert inkl. Datei und Rechte `600`.
 - Offen: Verlauf-Suche/Gruppierung nach Datum, Lesezeichen-Ordner, Import/Export (z. B. HTML wie Firefox/Chrome), Downloads-Panel, Ressourcenmonitor-Panel (weiterhin deaktiviert).
 
+## Downloads (Schritt 5, erledigt)
+- Neue Crate `crates/downloads`: `is_allowed_source` (nur http/https), `sanitize_file_name` (Pfadteile, Steuerzeichen, RTL-Override, Windows-Gerätenamen, Länge), `is_dangerous` (Doppelendungen wie `foto.jpg.exe`), `unique_path` (nie überschreiben). 4 Tests.
+- Host: `begin_download`/`finish_download` (bewusst **nicht** als IPC-Befehl, damit die UI nichts vortäuschen kann), `StateDto.downloads` (nur im Speicher, max. 100, bei „Alles löschen“ geleert), Befehle `removeDownload`, `clearDownloads`. UI: `DownloadsPanel`, Warnhinweis bei gefährlichen Typen.
+- Desktop: `handle_download` + `download_directory` (System-Downloadordner, sonst `<AppData>/downloads`).
+- **WICHTIG (Sicherheitslücke gefunden und geschlossen):** wry registriert standardmäßig einen Download-Handler, der **jeden** Download erlaubt (`download_started_handler: Some(|_,_| true)`). Unter Linux entscheidet der **zuerst registrierte** Handler des gemeinsamen `WebContext` für alle Webviews – das ist die **UI-Webview**. Darum muss `.on_download(...)` auch am UI-WebviewBuilder hängen (siehe `run()`), sonst greifen die Regeln nicht und Dateien landen z. B. im Arbeitsverzeichnis. Nach Änderungen an Webview-Erzeugung immer mit einem Server testen, der `Content-Disposition: attachment; filename="../../evil.exe"` sendet (Datei muss bereinigt im Download-Ordner landen, nie im cwd).
+- Offen: Windows/macOS ungetestet; Dateien werden mit Standardrechten gespeichert; keine Fortschrittsanzeige; kein Abbrechen.
+
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
@@ -92,3 +99,4 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Schritt 3a: Dateirechte 0600 für Sitzungsdatei, Privatmodus (Host + UI) mit Tests.
 - Schritt 3b: Privatmodus jetzt auch für Webview-Daten (incognito), Neuladen repariert, „Browserdaten löschen“, Select-Styling, Tests.
 - Schritt 4: Verlauf + Lesezeichen (Crate `library`, Host-Befehle, UI), live getestet.
+- Schritt 5: Downloads (Crate `downloads`, Host, Panel, Warnung); Lücke „wry erlaubt jeden Download“ geschlossen.

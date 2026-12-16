@@ -21,6 +21,8 @@ export type Command =
   | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "clearBrowsingData" }
+  | { type: "removeDownload"; payload: { id: string } }
+  | { type: "clearDownloads" }
   | { type: "toggleBookmark"; payload: { tabId: string } }
   | { type: "removeBookmark"; payload: { id: string } }
   | { type: "removeHistoryEntry"; payload: { id: string } }
@@ -58,10 +60,18 @@ export type StateDto = {
   privateMode: boolean;
   activeBookmarked: boolean;
   libraryRevision: number;
+  downloads: DownloadItem[];
   activeHost: string | null;
   activeSiteShieldsEnabled: boolean | null;
 };
 
+export type DownloadItem = {
+  id: string;
+  fileName: string;
+  url: string;
+  status: "inProgress" | "done" | "failed";
+  dangerous: boolean;
+};
 export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
 export type BookmarkItem = { id: string; title: string; url: string };
 

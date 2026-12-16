@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
 use ipc_contract::{
-    BookmarkDto, Command, HistoryItemDto, Response, SearchEngineDto, ShieldsLevelDto, StateDto,
-    TabDto,
+    BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, Response,
+    SearchEngineDto, ShieldsLevelDto, StateDto, TabDto,
 };
 use library::Library;
 use licensing::{Edition, Feature};
@@ -30,6 +30,7 @@ pub struct Host {
     library: Library,
     library_path: Option<PathBuf>,
     library_revision: u64,
+    downloads: Vec<DownloadDto>,
 }
 
 impl Host {
@@ -62,6 +63,45 @@ impl Host {
             library,
             library_path,
             library_revision: 0,
+            downloads: Vec::new(),
+        }
+    }
+
+    /// Beginnt einen Download: prüft die Quelle und bereinigt den Dateinamen. `None` = ablehnen.
+    /// Gibt `(Kennung, sicherer Dateiname)` zurück. Nicht über IPC erreichbar, damit die
+    /// Oberfläche keine Downloads vortäuschen kann.
+    pub fn begin_download(&mut self, url: &Url, suggested_name: &str) -> Option<(String, String)> {
+        if !downloads::is_allowed_source(url) {
+            return None;
+        }
+        let file_name = downloads::sanitize_file_name(suggested_name);
+        let id = Uuid::new_v4().to_string();
+        self.downloads.insert(
+            0,
+            DownloadDto {
+                id: id.clone(),
+                dangerous: downloads::is_dangerous(&file_name),
+                file_name: file_name.clone(),
+                url: url.to_string(),
+                status: DownloadStatusDto::InProgress,
+            },
+        );
+        self.downloads.truncate(100);
+        Some((id, file_name))
+    }
+
+    /// Meldet das Ende eines Downloads (`file_name` ist der endgültige Name, falls bekannt).
+    pub fn finish_download(&mut self, id: &str, success: bool, file_name: Option<String>) {
+        if let Some(entry) = self.downloads.iter_mut().find(|entry| entry.id == id) {
+            entry.status = if success {
+                DownloadStatusDto::Done
+            } else {
+                DownloadStatusDto::Failed
+            };
+            if let Some(name) = file_name {
+                entry.dangerous = downloads::is_dangerous(&name);
+                entry.file_name = name;
+            }
         }
     }
 
@@ -213,7 +253,17 @@ impl Host {
                 });
             }
 
+            Command::RemoveDownload { id } => {
+                self.downloads.retain(|entry| entry.id != id);
+            }
+
+            Command::ClearDownloads => {
+                self.downloads
+                    .retain(|entry| entry.status == DownloadStatusDto::InProgress);
+            }
+
             Command::ClearBrowsingData => {
+                self.downloads.clear();
                 self.state = BrowserState::default();
                 self.library.clear_history();
                 self.library_revision += 1;
@@ -397,6 +447,7 @@ impl Host {
                 .map(|tab| self.library.is_bookmarked(&tab.url))
                 .unwrap_or(false),
             library_revision: self.library_revision,
+            downloads: self.downloads.clone(),
             active_site_shields_enabled: active_host
                 .as_deref()
                 .map(|host| self.blocker.is_site_enabled(host)),
@@ -832,6 +883,40 @@ mod tests {
         let (history, bookmarks) = library_of(host.handle(Command::GetLibrary));
         assert_eq!((history.len(), bookmarks.len()), (0, 1));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn downloads_are_checked_listed_and_cleared() {
+        let mut host = host();
+        let web = Url::parse("https://a.example/x/setup.exe").unwrap();
+
+        assert!(
+            host.begin_download(&Url::parse("file:///etc/passwd").unwrap(), "p")
+                .is_none()
+        );
+        let (id, name) = host.begin_download(&web, "../../setup.exe").unwrap();
+        assert_eq!(name, "setup.exe");
+
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads.len(), 1);
+        assert!(state.downloads[0].dangerous);
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::InProgress);
+
+        host.finish_download(&id, true, Some("setup (1).exe".into()));
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::Done);
+        assert_eq!(state.downloads[0].file_name, "setup (1).exe");
+
+        let (running, _) = host.begin_download(&web, "laeuft.zip").unwrap();
+        host.handle(Command::ClearDownloads);
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads.len(), 1, "laufende Downloads bleiben");
+        host.handle(Command::RemoveDownload { id: running });
+        assert!(
+            state_of(host.handle(Command::GetState))
+                .downloads
+                .is_empty()
+        );
     }
 
     #[test]

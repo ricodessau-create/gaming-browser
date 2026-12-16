@@ -46,6 +46,7 @@ name = "andromeda-desktop"
 version = "0.1.0"
 dependencies = [
  "browser-host",
+ "downloads",
  "ipc-contract",
  "licensing",
  "network-engine",
@@ -200,6 +201,7 @@ name = "browser-host"
 version = "0.1.0"
 dependencies = [
  "browser-core",
+ "downloads",
  "game-engine",
  "ipc-contract",
  "library",
@@ -686,6 +688,13 @@ dependencies = [
  "precomputed-hash",
  "selectors",
  "tendril",
+]
+
+[[package]]
+name = "downloads"
+version = "0.1.0"
+dependencies = [
+ "url",
 ]
 
 [[package]]

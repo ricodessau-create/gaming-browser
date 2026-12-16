@@ -58,6 +58,11 @@ pub enum Command {
         title: String,
         success: bool,
     },
+    RemoveDownload {
+        id: String,
+    },
+    /// Entfernt abgeschlossene/fehlgeschlagene Einträge aus der Liste (Dateien bleiben).
+    ClearDownloads,
     /// Seite neu laden (die native Webview führt das aus; der Host prüft nur die ID).
     Reload {
         tab_id: String,
@@ -111,6 +116,25 @@ pub enum Command {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadStatusDto {
+    InProgress,
+    Done,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadDto {
+    pub id: String,
+    pub file_name: String,
+    pub url: String,
+    pub status: DownloadStatusDto,
+    /// Dateityp kann beim Öffnen Code ausführen (z. B. .exe, .sh, .jar).
+    pub dangerous: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryItemDto {
@@ -158,6 +182,8 @@ pub struct StateDto {
     pub active_bookmarked: bool,
     /// Zähler, der bei jeder Änderung an Verlauf/Lesezeichen steigt (UI lädt dann neu).
     pub library_revision: u64,
+    /// Downloads dieser Sitzung (nur im Speicher, nie auf der Platte).
+    pub downloads: Vec<DownloadDto>,
     /// Host der aktiven Seite (nur bei Webseiten).
     pub active_host: Option<String>,
     /// Ob Shields auf der aktiven Seite an sind (nur bei Webseiten).

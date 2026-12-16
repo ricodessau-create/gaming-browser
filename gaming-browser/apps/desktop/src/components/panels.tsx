@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bookmark, History, Trash2, X } from "lucide-react";
+import { AlertTriangle, Bookmark, Download, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 import { sendCommand } from "../bridge/transport";
@@ -263,6 +263,50 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Downloads dieser Sitzung (nur im Speicher). Dateien liegen im Download-Ordner des Systems. */
+export function DownloadsPanel({ state, send }: PanelProps) {
+  const labels = { inProgress: "Läuft …", done: "Fertig", failed: "Fehlgeschlagen" } as const;
+  const finished = state.downloads.some((item) => item.status !== "inProgress");
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <Download size={16} />
+        <strong>Downloads</strong>
+        {finished && (
+          <button className="panel-button" onClick={() => void send({ type: "clearDownloads" })}>
+            <Trash2 size={13} /> Liste leeren
+          </button>
+        )}
+      </div>
+      {state.downloads.length === 0 && <small>Keine Downloads in dieser Sitzung.</small>}
+      <ul className="library-list">
+        {state.downloads.map((item) => (
+          <li key={item.id}>
+            <div className="library-link" title={item.url}>
+              <span className="library-title">{item.fileName}</span>
+              <span className="library-url">{labels[item.status]} · {item.url}</span>
+              {item.dangerous && (
+                <span className="download-warning">
+                  <AlertTriangle size={12} /> Kann Code ausführen – nur öffnen, wenn du der Quelle vertraust.
+                </span>
+              )}
+            </div>
+            <button
+              className="library-remove"
+              aria-label="Aus Liste entfernen"
+              onClick={() => void send({ type: "removeDownload", payload: { id: item.id } })}
+            >
+              <X size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <small>Dateien werden nie automatisch geöffnet und nie überschrieben.</small>
     </div>
   );
 }

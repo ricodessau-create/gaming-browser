@@ -1145,3 +1145,5 @@ input:focus-visible {
 .library-url { font-size: 11px; opacity: 0.6; }
 .library-remove { background: none; border: 0; color: inherit; opacity: 0.6; cursor: pointer; padding: 4px; }
 .library-remove:hover { opacity: 1; }
+
+.download-warning { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #ffb454; margin-top: 2px; white-space: normal; }

@@ -24,12 +24,12 @@ import {
   Zap
 } from "lucide-react";
 import { START_PAGE, type TabDto } from "./bridge/contract";
-import { GamePanel, LibraryPanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { DownloadsPanel, GamePanel, LibraryPanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
 import { isTauri } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
-type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks";
+type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads";
 
 function isWebUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://");
@@ -299,7 +299,12 @@ export default function App() {
           >
             <Bookmark size={17} fill={state.activeBookmarked ? "currentColor" : "none"} />
           </button>
-          <button className="toolbar-button" aria-label="Downloads" disabled title="Folgt">
+          <button
+            className={`toolbar-button ${state.downloads.some((d) => d.status === "inProgress") ? "active" : ""}`}
+            aria-label="Downloads"
+            title="Downloads"
+            onClick={() => togglePanel("downloads")}
+          >
             <Download size={17} />
           </button>
           <button className="profile-button" aria-label="Profil">
@@ -325,7 +330,7 @@ export default function App() {
                 <Bookmark size={17} />
                 <span>Lesezeichen</span>
               </button>
-              <button className="sidebar-item" disabled title="Folgt">
+              <button className="sidebar-item" onClick={() => togglePanel("downloads")}>
                 <Download size={17} />
                 <span>Downloads</span>
               </button>
@@ -402,6 +407,7 @@ export default function App() {
               {panel === "shields" && <ShieldsPanel state={state} send={send} />}
               {panel === "game" && <GamePanel state={state} send={send} />}
               {panel === "settings" && <SettingsPanel state={state} send={send} />}
+              {panel === "downloads" && <DownloadsPanel state={state} send={send} />}
               {(panel === "history" || panel === "bookmarks") && (
                 <LibraryPanel kind={panel} state={state} send={send} />
               )}

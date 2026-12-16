@@ -10,7 +10,7 @@
 //! Der Browser-Host (`browser_host::Host`) ist die einzige Quelle der Wahrheit.
 //! Diese Datei gleicht nur die nativen Webviews mit seinem Zustand ab.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 
@@ -18,7 +18,7 @@ use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{strip_tracking_params, upgrade_to_https};
-use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::window::WindowBuilder;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window,
@@ -54,6 +54,8 @@ struct AppState {
     pages: Mutex<Pages>,
     /// Sorgt dafür, dass immer nur ein Befehl samt Abgleich läuft.
     serial: Mutex<()>,
+    /// Laufende Downloads: Adresse → Kennungen (Reihenfolge der Anfragen).
+    pending_downloads: Mutex<HashMap<String, VecDeque<String>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -200,6 +202,7 @@ fn create_page(
     let title_app = app.clone();
     let title_tab = tab.id.clone();
     let window_app = app.clone();
+    let download_app = app.clone();
 
     // Unter Linux startet die Webview leer; die echte Seite wird erst geladen, wenn der
     // Shields-Filter wirksam ist, damit auch die allerersten Anfragen gefiltert werden.
@@ -249,6 +252,9 @@ fn create_page(
             }
             NewWindowResponse::Deny
         });
+
+    // Downloads: nur Webadressen, bereinigter Dateiname, nie überschreiben, nie automatisch öffnen.
+    let builder = builder.on_download(move |_webview, event| handle_download(&download_app, event));
 
     match window.add_child(
         builder,
@@ -440,6 +446,7 @@ pub fn run() {
                 .map(|dir| dir.join("session.json"));
 
             app.manage(AppState {
+                pending_downloads: Mutex::new(HashMap::new()),
                 host: Mutex::new(Host::new(session_path, Edition::Free)),
                 pages: Mutex::new(Pages::default()),
                 serial: Mutex::new(()),
@@ -456,8 +463,15 @@ pub fn run() {
                 .inner_size()?
                 .to_logical::<f64>(window.scale_factor()?);
 
+            // Wichtig: wry erlaubt standardmäßig JEDEN Download. Unter Linux entscheidet der
+            // zuerst registrierte Handler des gemeinsamen WebContext für alle Webviews – das ist
+            // die UI-Webview. Deshalb gelten die Download-Regeln hier und auf den Seiten-Webviews
+            // (die z. B. im Privatmodus einen eigenen Kontext haben).
+            let ui_app = app.handle().clone();
             window.add_child(
-                WebviewBuilder::new(UI_LABEL, WebviewUrl::App("index.html".into())).auto_resize(),
+                WebviewBuilder::new(UI_LABEL, WebviewUrl::App("index.html".into()))
+                    .auto_resize()
+                    .on_download(move |_webview, event| handle_download(&ui_app, event)),
                 LogicalPosition::new(0.0, 0.0),
                 size,
             )?;
@@ -531,4 +545,62 @@ fn install_shields(
     _then_load: Option<Url>,
     _reload: bool,
 ) {
+}
+
+/// Entscheidet über Downloads und führt Buch. `true` = herunterladen erlauben.
+fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            let suggested = destination
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let state = app.state::<AppState>();
+            let begun = lock(&state.host).begin_download(&url, &suggested);
+            let Some((id, file_name)) = begun else {
+                return false;
+            };
+
+            let Some(dir) = download_directory(app) else {
+                lock(&state.host).finish_download(&id, false, None);
+                apply_later(app, Command::GetState);
+                return false;
+            };
+            *destination = downloads::unique_path(&dir, &file_name);
+
+            lock(&state.pending_downloads)
+                .entry(url.to_string())
+                .or_default()
+                .push_back(id);
+            apply_later(app, Command::GetState);
+            true
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let state = app.state::<AppState>();
+            let id = lock(&state.pending_downloads)
+                .get_mut(url.as_str())
+                .and_then(VecDeque::pop_front);
+            if let Some(id) = id {
+                let name = path
+                    .as_ref()
+                    .and_then(|path| path.file_name())
+                    .map(|name| name.to_string_lossy().into_owned());
+                lock(&state.host).finish_download(&id, success, name);
+                apply_later(app, Command::GetState);
+            }
+            true
+        }
+        _ => true,
+    }
+}
+
+/// Der Download-Ordner des Systems, sonst ein Ordner im App-Datenverzeichnis.
+fn download_directory(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir().map(|dir| dir.join("downloads")))
+        .ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
 }

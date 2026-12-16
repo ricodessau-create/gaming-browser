@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
 browser-host.workspace = true
+downloads.workspace = true
 ipc-contract.workspace = true
 licensing.workspace = true
 network-engine.workspace = true
