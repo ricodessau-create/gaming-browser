@@ -15,7 +15,7 @@ pub fn apply<W>(
     _view: &W,
     _store_dir: &std::path::Path,
     _rules: Option<(String, String)>,
-    done: impl FnOnce() + 'static,
+    done: impl FnOnce(bool) + 'static,
 ) {
-    done();
+    done(true);
 }

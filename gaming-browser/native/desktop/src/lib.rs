@@ -263,7 +263,15 @@ fn create_page(
     ) {
         Ok(webview) => {
             deny_permission_requests(&webview);
-            install_shields(app, &webview, rules, defer_load.then_some(url), false);
+            let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed();
+            install_shields(
+                app,
+                &webview,
+                rules,
+                defer_load.then_some(url),
+                false,
+                fail_closed,
+            );
         }
         Err(error) => eprintln!(
             "Webview für Tab {} konnte nicht erzeugt werden: {error}",
@@ -380,7 +388,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         let wanted = rules_id(&rules);
         if pages.filters.get(&tab.id) != Some(&wanted) {
             if let Some(webview) = app.get_webview(&name) {
-                install_shields(app, &webview, rules, None, true);
+                let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed();
+                install_shields(app, &webview, rules, None, true, fail_closed);
             }
             pages.filters.insert(tab.id.clone(), wanted);
         }
@@ -524,6 +533,7 @@ fn install_shields(
     rules: Option<(String, String)>,
     then_load: Option<Url>,
     reload: bool,
+    fail_closed: bool,
 ) {
     let store_dir = app
         .path()
@@ -533,7 +543,15 @@ fn install_shields(
     let after = webview.clone();
     if let Err(error) = webview.with_webview(move |platform| {
         let view = platform.inner();
-        webkit_filter::apply(&view, &store_dir, rules, move || {
+        webkit_filter::apply(&view, &store_dir, rules, move |ok| {
+            if !ok {
+                eprintln!("Shields: Filter fehlgeschlagen (Seite ungefiltert)");
+                if fail_closed {
+                    // Strikt: nicht ungefiltert laden; die Seite bleibt leer.
+                    let _ = after.navigate(blank_url());
+                    return;
+                }
+            }
             if let Some(url) = then_load {
                 let _ = after.navigate(url);
             } else if reload {
@@ -553,7 +571,13 @@ fn install_shields(
     _rules: Option<(String, String)>,
     _then_load: Option<Url>,
     _reload: bool,
+    _fail_closed: bool,
 ) {
+}
+
+#[cfg(target_os = "linux")]
+fn blank_url() -> Url {
+    Url::parse("about:blank").expect("about:blank ist eine gültige URL")
 }
 
 /// Entscheidet über Downloads und führt Buch. `true` = herunterladen erlauben.
