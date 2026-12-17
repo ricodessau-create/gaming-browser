@@ -255,12 +255,19 @@ mod tests {
     #[test]
     fn tab_dto_serializes_sleeping_state_as_camel_case() {
         let tab = TabDto {
-            id: "tab-1".into(), title: "Example".into(), url: "https://example.com".into(),
-            is_active: false, is_pinned: false, is_muted: false, is_sleeping: true,
-            can_go_back: false, can_go_forward: false, is_loading: false,
+            id: "tab-1".into(),
+            title: "Example".into(),
+            url: "https://example.com".into(),
+            is_active: false,
+            is_pinned: false,
+            is_muted: false,
+            is_sleeping: true,
+            can_go_back: false,
+            can_go_forward: false,
+            is_loading: false,
         };
         let value = serde_json::to_value(tab).unwrap();
-        assert_eq!(value["isSleeping"], true);
+        assert!(value["isSleeping"].as_bool().unwrap());
     }
 
     #[test]
