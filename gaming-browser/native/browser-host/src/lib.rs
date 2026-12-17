@@ -123,6 +123,14 @@ impl Host {
         self.blocker.webkit_rules(first_party_host)
     }
 
+    /// Dateiname eines fertig geladenen Downloads (für „Im Ordner zeigen“).
+    pub fn finished_download_name(&self, id: &str) -> Option<String> {
+        self.downloads
+            .iter()
+            .find(|entry| entry.id == id && entry.status == DownloadStatusDto::Done)
+            .map(|entry| entry.file_name.clone())
+    }
+
     /// Im Modus „Strikt“ darf eine Seite nicht ungefiltert laden, wenn der Filter fehlschlägt.
     pub fn shields_fail_closed(&self) -> bool {
         self.blocker.level() == network_engine::ShieldsLevel::Strict
@@ -285,6 +293,13 @@ impl Host {
                         })
                         .collect(),
                 });
+            }
+
+            Command::RevealDownload { id } => {
+                // Das Anzeigen selbst übernimmt die Desktop-App (kennt den Download-Ordner).
+                if !self.downloads.iter().any(|entry| entry.id == id) {
+                    return Err("Download nicht gefunden".into());
+                }
             }
 
             Command::RemoveDownload { id } => {
@@ -1048,5 +1063,26 @@ mod tests {
         let lib_raw = std::fs::read(dir.join("library.json")).unwrap();
         assert!(lib_raw.starts_with(b"ANDV1"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reveal_download_only_for_known_finished_entries() {
+        let mut host = host();
+        let (id, _) = host
+            .begin_download(&Url::parse("https://example.com/a.zip").unwrap(), "a.zip")
+            .unwrap();
+        assert!(host.finished_download_name(&id).is_none(), "läuft noch");
+        assert!(matches!(
+            host.handle(Command::RevealDownload { id: id.clone() }),
+            Response::State(_)
+        ));
+        host.finish_download(&id, true, Some("a.zip".into()));
+        assert_eq!(host.finished_download_name(&id).as_deref(), Some("a.zip"));
+        assert!(matches!(
+            host.handle(Command::RevealDownload { id: "nope".into() }),
+            Response::Error { .. }
+        ));
+        host.finish_download(&id, false, None);
+        assert!(host.finished_download_name(&id).is_none(), "fehlgeschlagen");
     }
 }

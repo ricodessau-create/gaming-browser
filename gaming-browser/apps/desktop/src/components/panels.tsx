@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bookmark, Download, History, Trash2, X } from "lucide-react";
+import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 import { sendCommand } from "../bridge/transport";
@@ -296,6 +296,16 @@ export function DownloadsPanel({ state, send }: PanelProps) {
                 </span>
               )}
             </div>
+            {item.status === "done" && (
+              <button
+                className="library-remove"
+                aria-label="Im Ordner zeigen"
+                title="Im Ordner zeigen"
+                onClick={() => void send({ type: "revealDownload", payload: { id: item.id } })}
+              >
+                <FolderOpen size={14} />
+              </button>
+            )}
             <button
               className="library-remove"
               aria-label="Aus Liste entfernen"

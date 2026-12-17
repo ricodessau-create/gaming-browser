@@ -163,4 +163,9 @@ mod tests {
         assert_eq!(unique_path(&dir, "ohne"), dir.join("ohne (1)"));
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn sanitizing_keeps_unique_suffix_names() {
+        assert_eq!(sanitize_file_name("evil (1).exe"), "evil (1).exe");
+    }
 }
