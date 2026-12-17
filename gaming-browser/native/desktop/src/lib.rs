@@ -19,7 +19,9 @@ use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{strip_tracking_params, upgrade_to_https};
-use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::webview::{
+    DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder,
+};
 use tauri::window::WindowBuilder;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window,
@@ -245,6 +247,8 @@ fn create_page(
 
     let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
         .incognito(private_mode)
+        // Webseiten erhalten grundsätzlich keine Geräte- oder Standortberechtigungen.
+        .on_permission_request(|_webview, _kind| PermissionResponse::Deny)
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
         .on_page_load(move |_webview, payload| {
             if matches!(payload.event(), PageLoadEvent::Finished)
@@ -292,7 +296,6 @@ fn create_page(
         LogicalSize::new(bounds.width, bounds.height),
     ) {
         Ok(webview) => {
-            deny_permission_requests(&webview);
             install_shields(
                 app,
                 &webview,
@@ -308,27 +311,6 @@ fn create_page(
         ),
     }
 }
-
-/// Datenschutz: Webseiten dürfen Kamera, Mikrofon, Standort, Benachrichtigungen usw.
-/// nicht anfragen – jede Berechtigungsanfrage wird ohne Rückfrage abgelehnt.
-#[cfg(target_os = "linux")]
-fn deny_permission_requests(webview: &tauri::Webview) {
-    use webkit2gtk::{PermissionRequestExt, WebViewExt};
-    if let Err(error) = webview.with_webview(|platform| {
-        platform
-            .inner()
-            .connect_permission_request(|_view, request| {
-                request.deny();
-                true
-            });
-    }) {
-        eprintln!("Berechtigungssperre konnte nicht gesetzt werden: {error}");
-    }
-}
-
-// TODO(Windows/macOS): WebView2 `PermissionRequested` bzw. WKUIDelegate analog sperren.
-#[cfg(not(target_os = "linux"))]
-fn deny_permission_requests(_webview: &tauri::Webview) {}
 
 fn place(webview: &Webview, bounds: Bounds) {
     let _ = webview.set_position(LogicalPosition::new(bounds.x, bounds.y));
