@@ -10,7 +10,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Sicherheit & Datenschutz**
 - [x] `session.json` und `library.json` verschlüsselt (Schritt 8, Crate `secure-store`, ChaCha20-Poly1305).
-- [ ] Schlüssel statt in `store.key` (0600, App-Datenordner) im OS-Schlüsselbund ablegen: weiterer `KeyProvider` (z. B. Crate `keyring`; Sandbox hat keinen Schlüsselbund). Bis dahin schützt die Verschlüsselung nur vor Kopieren/Backup der JSON-Dateien, nicht vor Schadsoftware desselben Benutzers.
+- [x] Schlüssel liegt im OS-Schlüsselbund (Schritt 9, Crate `keyring` 4, `secure_store::default_key`); ohne Schlüsselbund Rückfall auf `store.key` (0600). **Nicht live mit echtem Schlüsselbund getestet** (Sandbox hat keinen) – auf Windows/macOS/Desktop-Linux prüfen: nach dem ersten Start darf `store.key` nicht mehr existieren.
 - [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
 - [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – nur Linux ist fertig.
 - [ ] Shields-Zähler „blockiert“ (bleibt 0, WebKit meldet keine Treffer): z. B. Content-Rule `notify`/Skript-Hook.
@@ -71,7 +71,7 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - **Browserdaten löschen** (`Command::ClearBrowsingData`): Host setzt Tabs zurück + löscht `session.json`; Desktop ruft `clear_all_browsing_data()` (Cookies/Cache). UI: Zwei-Klick-Schaltfläche in den Einstellungen. Live verifiziert (Cookie danach weg, Tab „Neuer Tab").
 - **WICHTIG zum Testen:** Tauri bettet `dist/` zur Compile-Zeit ein → nach UI-Änderungen erst `npm run build`, dann `cargo build -p andromeda-desktop` (sonst läuft die alte UI).
 - UI-Fix: Auswahlfeld in Einstellungen war unleserbar (weiß auf hell) → dunkles Styling.
-- Verschlüsselung erledigt (Schritt 8): Format `ANDV1`+Nonce+Chiffretext; alte Klartextdateien werden gelesen und beim nächsten Speichern verschlüsselt. Offen: Schlüssel im OS-Schlüsselbund (siehe Todo oben). Privatmodus-Tabs werden beim Neustart nicht wiederhergestellt (gewollt).
+- Verschlüsselung erledigt (Schritt 8): Format `ANDV1`+Nonce+Chiffretext; alte Klartextdateien werden gelesen und beim nächsten Speichern verschlüsselt. Schlüssel: OS-Schlüsselbund mit Dateirückfall (Schritt 9). Privatmodus-Tabs werden beim Neustart nicht wiederhergestellt (gewollt).
 
 ## Verlauf und Lesezeichen (Schritt 4, erledigt)
 - Neue Crate `crates/library` (`Library`: `record_visit`, `toggle_bookmark`, `remove_*`, `clear_history`, `save`/`load`). Nur http(s), Zugangsdaten und Fragment werden aus der URL entfernt, Limits 5000 Verlauf / 2000 Lesezeichen, Datei `library.json` neben `session.json` mit `0600`, geladene Einträge werden erneut geprüft. 8 Tests.
@@ -113,3 +113,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 16.12. (Schritt 7): UI zeigt den Shields-Zähler nur noch, wenn er > 0 ist (nativ liefert WebKit keine Trefferdaten → vorher irreführend "0 blockiert"); sonst "Schutz aktiv". Zähler-Punkt in der Todo-Liste bleibt offen (echte Zählung bräuchte eigenen Request-Hook, z. B. WebKit-Content-Blocker-Notifications gibt es nicht).
 
 - 16.12. (Schritt 8): Neue Crate `crates/secure-store` (`seal`/`open`, `KeyProvider`, `FileKeyProvider` → `<AppData>/store.key`). `session_manager::{save,load}_with_key`, `Library::{save,load}_with_key`, `Host::with_key`. Desktop-App: kann der Schlüssel nicht erzeugt werden, wird NICHTS gespeichert (kein Klartext-Fallback). Live geprüft: `session.json` beginnt mit `ANDV1`, keine URL im Klartext. Tests: 5 in secure-store + 1 im Host.
+
+- 17.12. (Schritt 9): `KeyringProvider<B: SecretBackend>` + `KeyringBackend` (keyring-Crate), Migration einer vorhandenen `store.key` in den Schlüsselbund (Datei wird erst nach Rücklesen gelöscht), `default_key(dir)` in der Desktop-App. 3 neue Tests mit Fake-Backend. Achtung: Fällt der Schlüsselbund später aus, nachdem er den Schlüssel hielt, entsteht ein neuer Dateischlüssel und alte Daten sind unlesbar (Host startet dann leer).
