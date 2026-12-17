@@ -241,6 +241,27 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       )
       .catch(() => setExportMessage("Export fehlgeschlagen."));
   };
+  const importBookmarks = (file: File | undefined) => {
+    if (!file) return;
+    setExportMessage(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setExportMessage("Datei ist zu groß (max. 5 MB).");
+      return;
+    }
+    void file
+      .text()
+      .then((html) => sendCommand({ type: "importBookmarks", payload: { html } }))
+      .then((response) =>
+        setExportMessage(
+          response.type === "imported"
+            ? `${response.payload.added} importiert, ${response.payload.skipped} übersprungen.`
+            : response.type === "error"
+              ? response.payload.message
+              : "Import fehlgeschlagen."
+        )
+      )
+      .catch(() => setExportMessage("Import fehlgeschlagen."));
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [folderDraft, setFolderDraft] = useState("");
   const startFolderEdit = (id: string) => {
@@ -258,6 +279,20 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       <div className="panel-heading">
         {isHistory ? <History size={16} /> : <Bookmark size={16} />}
         <strong>{isHistory ? "Verlauf" : "Lesezeichen"}</strong>
+        {!isHistory && (
+          <label className="panel-button">
+            <FolderOpen size={13} /> HTML-Import
+            <input
+              type="file"
+              accept=".html,.htm,text/html"
+              hidden
+              onChange={(event) => {
+                importBookmarks(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        )}
         {!isHistory && bookmarks.length > 0 && (
           <button className="panel-button" onClick={exportBookmarks}>
             <Download size={13} /> HTML-Export

@@ -19,7 +19,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Funktionen**
 - [ ] Downloads: Fortschrittsanzeige und Abbrechen offen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – nur Linux per WebKit-`WebKitDownload` über FFI oder `received-data`-Signal möglich; Nachfrage bei gefährlichen Typen noch offen). „Im Ordner zeigen“ ist fertig (Schritt 11).
-- [x] Verlauf: Suche + Datumsgruppen fertig (Schritt 12). Lesezeichen-Ordner (einstufig) + HTML-Export fertig (Schritt 13). [ ] HTML-**Import** (Parser, untrusted Input!) und verschachtelte Ordner offen.
+- [x] Verlauf: Suche + Datumsgruppen fertig (Schritt 12). Lesezeichen-Ordner (einstufig) + HTML-Export fertig (Schritt 13). HTML-Import fertig (Schritt 14). [ ] Echte verschachtelte Ordner offen (Import flacht auf den innersten Namen ab).
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
 - [ ] Installer/Auto-Update, Windows/macOS-Builds und -Tests (bisher nur Linux/WebKitGTK getestet).
@@ -123,3 +123,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 17.12. (Schritt 12): `apps/desktop/src/lib/groupHistory.ts` (`groupByDay`, `matchesQuery`, lokale Mitternacht, Zeiten in Unix-Sekunden), Suchfeld in `LibraryPanel` (Verlauf und Lesezeichen; mehrere Suchwörter = UND). Logik per Node-Skript in zwei Zeitzonen geprüft (kein JS-Test-Runner im Projekt – ggf. Vitest einführen). UI nicht live per Screenshot geprüft.
 
 - 17.12. (Schritt 13): `Bookmark.folder` (`#[serde(default)]`, alte Dateien laden weiter), `clean_folder`, `Library::set_bookmark_folder`, `Library::export_html` (Netscape-Format, alle Texte HTML-maskiert), `Command::SetBookmarkFolder`/`ExportBookmarks` (Rust+TS), `BookmarkDto.folder`; Desktop schreibt `bookmarks.html` mit `unique_path` in den Download-Ordner und zeigt ihn im Dateimanager. UI: Ordner-Eingabe inline (kein `window.prompt`, in Tauri unsicher), Gruppierung nach Ordner, Export-Button mit Statusmeldung. Rust-Tests (Escaping, alte Dateien) grün; **UI nicht live geprüft**.
+
+- 17.12. (Schritt 14): `Library::import_html` (eigener tolerant-linearer Tag-Scanner ohne DOM: nur `<A HREF>`, `<H3>`, `<DL>`; Entities dekodiert, Markup im Titel entfernt, nur http(s) via `clean_url`, Duplikate/Limit 2000/5 MB übersprungen bzw. abgelehnt), `Command::ImportBookmarks{html}` → `Response::Imported{added,skipped}` (Rust+TS). UI: Datei-Auswahl (`<input type=file>`, liest per `File.text()`), Statusmeldung. Tests: Import (Sicherheit, Entities, Ordner, Duplikate), Roundtrip mit Export, Limits, kaputtes HTML, Host-IPC – alle grün. **Nicht live geprüft:** ob der Datei-Dialog im Tauri-WebView (WebKitGTK/WebView2) öffnet; falls nicht, Tauri-Dialog-Plugin nutzen und Pfad im Host lesen.

@@ -80,6 +80,10 @@ pub enum Command {
         id: String,
         folder: Option<String>,
     },
+    /// Importiert Lesezeichen aus dem Text einer Netscape-HTML-Datei (max. 5 MB).
+    ImportBookmarks {
+        html: String,
+    },
     /// Schreibt alle Lesezeichen als HTML-Datei in den Download-Ordner.
     ExportBookmarks,
     RemoveBookmark {
@@ -229,6 +233,10 @@ pub enum Response {
     Library {
         history: Vec<HistoryItemDto>,
         bookmarks: Vec<BookmarkDto>,
+    },
+    Imported {
+        added: u32,
+        skipped: u32,
     },
     Verdict {
         allowed: bool,

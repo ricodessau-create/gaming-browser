@@ -27,6 +27,7 @@ export type Command =
   | { type: "toggleBookmark"; payload: { tabId: string } }
   | { type: "setBookmarkFolder"; payload: { id: string; folder: string | null } }
   | { type: "exportBookmarks" }
+  | { type: "importBookmarks"; payload: { html: string } }
   | { type: "removeBookmark"; payload: { id: string } }
   | { type: "removeHistoryEntry"; payload: { id: string } }
   | { type: "clearHistory" }
@@ -85,6 +86,7 @@ export type Response =
   | { type: "suggestions"; payload: { items: Suggestion[] } }
   | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
   | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
+  | { type: "imported"; payload: { added: number; skipped: number } }
   | { type: "error"; payload: { message: string } };
 
 export const START_PAGE = "andromeda://start";

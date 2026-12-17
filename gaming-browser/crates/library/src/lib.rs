@@ -15,6 +15,8 @@ use uuid::Uuid;
 pub const MAX_HISTORY: usize = 5_000;
 pub const MAX_BOOKMARKS: usize = 2_000;
 pub const MAX_FOLDER_CHARS: usize = 60;
+/// Größte akzeptierte Importdatei (Text).
+pub const MAX_IMPORT_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_TITLE_CHARS: usize = 200;
 pub const MAX_URL_CHARS: usize = 2_048;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -132,7 +134,178 @@ fn escape_html(text: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+/// Ergebnis eines Imports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ImportReport {
+    pub added: usize,
+    /// Doppelt, ungültige Adresse, Limit erreicht.
+    pub skipped: usize,
+}
+
+/// Löst die gängigen HTML-Entitäten auf (alles andere bleibt Text; nie HTML-Ausgabe).
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let decoded = rest.find(';').filter(|end| *end <= 10).and_then(|end| {
+            let name = &rest[1..end];
+            let ch = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => name
+                    .strip_prefix('#')
+                    .and_then(|num| {
+                        num.strip_prefix(['x', 'X']).map_or_else(
+                            || num.parse().ok(),
+                            |hex| u32::from_str_radix(hex, 16).ok(),
+                        )
+                    })
+                    .and_then(char::from_u32),
+            };
+            ch.map(|ch| (ch, end))
+        });
+        match decoded {
+            Some((ch, end)) => {
+                out.push(ch);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Wert eines Attributs (`href="…"`, `'…'` oder ohne Anführungszeichen) aus einem Tag-Inneren.
+fn attribute<'a>(tag: &'a str, lower: &str, name: &str) -> Option<&'a str> {
+    let mut from = 0;
+    while let Some(found) = lower[from..].find(name) {
+        let start = from + found;
+        from = start + name.len();
+        let before_ok = start == 0 || lower.as_bytes()[start - 1].is_ascii_whitespace();
+        let rest = lower[from..].trim_start();
+        if !before_ok || !rest.starts_with('=') {
+            continue;
+        }
+        let value_start = tag.len() - rest.len() + 1;
+        let value = tag[value_start..].trim_start();
+        return match value.chars().next()? {
+            quote @ ('"' | '\'') => {
+                let inner = &value[1..];
+                inner.find(quote).map(|end| &inner[..end])
+            }
+            _ => Some(
+                value
+                    .split(|c: char| c.is_whitespace())
+                    .next()
+                    .unwrap_or(""),
+            ),
+        };
+    }
+    None
+}
+
 impl Library {
+    /// Importiert Lesezeichen aus einer Netscape-HTML-Datei (Export von Chrome, Firefox, Brave …).
+    /// Kein DOM, kein Skript: nur `<A HREF>`, `<H3>` und `<DL>` werden gelesen; Titel und Namen
+    /// werden bereinigt, Adressen müssen gültiges http(s) sein. Verschachtelte Ordner werden
+    /// auf den innersten Namen abgeflacht. Vorhandene Adressen werden nicht doppelt angelegt.
+    pub fn import_html(&mut self, html: &str, now: u64) -> Result<ImportReport, LibraryError> {
+        if html.len() > MAX_IMPORT_BYTES {
+            return Err(LibraryError::TooLarge);
+        }
+        let lower = html.to_ascii_lowercase();
+        let mut report = ImportReport::default();
+        let mut folders: Vec<Option<String>> = vec![None];
+        let mut pending_folder: Option<String> = None;
+        let mut position = 0;
+
+        while let Some(open) = lower[position..].find('<') {
+            let tag_start = position + open;
+            let Some(close) = lower[tag_start..].find('>') else {
+                break;
+            };
+            let tag_end = tag_start + close;
+            let inner = &html[tag_start + 1..tag_end];
+            let inner_lower = &lower[tag_start + 1..tag_end];
+            position = tag_end + 1;
+            let name = inner_lower
+                .split(|c: char| c.is_whitespace() || c == '/')
+                .find(|part| !part.is_empty())
+                .unwrap_or("");
+
+            match name {
+                "h3" if !inner_lower.starts_with('/') => {
+                    let text_end = lower[position..]
+                        .find("</h3")
+                        .map_or(html.len(), |e| position + e);
+                    pending_folder = clean_folder(&decode_entities(&html[position..text_end]));
+                    position = text_end;
+                }
+                "dl" if !inner_lower.starts_with('/') => {
+                    let current = folders.last().cloned().flatten();
+                    folders.push(pending_folder.take().or(current));
+                }
+                "dl" => {
+                    if folders.len() > 1 {
+                        folders.pop();
+                    }
+                }
+                "a" if !inner_lower.starts_with('/') => {
+                    let text_end = lower[position..]
+                        .find("</a")
+                        .map_or(html.len(), |e| position + e);
+                    let title_raw = &html[position..text_end];
+                    position = text_end;
+                    let href = attribute(inner, inner_lower, "href").map(decode_entities);
+                    let Some(url) = href.and_then(|href| clean_url(href.trim()).ok()) else {
+                        report.skipped += 1;
+                        continue;
+                    };
+                    if self.bookmarks.len() >= MAX_BOOKMARKS
+                        || self.bookmarks.iter().any(|b| b.url == url)
+                    {
+                        report.skipped += 1;
+                        continue;
+                    }
+                    // Markup im Titel (z. B. <b>) entfernen, Rest als Text behalten.
+                    let mut plain = String::new();
+                    let mut in_tag = false;
+                    for ch in title_raw.chars() {
+                        match ch {
+                            '<' => in_tag = true,
+                            '>' => in_tag = false,
+                            _ if !in_tag => plain.push(ch),
+                            _ => {}
+                        }
+                    }
+                    let title = clean_title(&decode_entities(&plain), &url);
+                    self.bookmarks.insert(
+                        0,
+                        Bookmark {
+                            id: Uuid::new_v4().to_string(),
+                            title,
+                            url,
+                            created_at: now,
+                            folder: folders.last().cloned().flatten(),
+                        },
+                    );
+                    report.added += 1;
+                }
+                _ => {}
+            }
+        }
+        Ok(report)
+    }
+
     pub fn history(&self) -> &[HistoryEntry] {
         &self.history
     }
@@ -613,5 +786,84 @@ mod tests {
         let library = Library::load(&path).unwrap();
         assert_eq!(library.bookmarks()[0].folder, None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imports_netscape_html_safely() {
+        let html = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+<DT><H3>Spiele &amp; Mehr</H3>
+<DL><p>
+<DT><A HREF="https://a.test/?x=1&amp;y=2" ADD_DATE="1">Titel &lt;1&gt; <b>fett</b></A>
+<DT><H3>Innen</H3>
+<DL><p><DT><a href='https://innen.test/'>Innen-Link</a></DL><p>
+<DT><A HREF="javascript:alert(1)">böse</A>
+<DT><A HREF="file:///etc/passwd">datei</A>
+</DL><p>
+<DT><A HREF="https://a.test/?x=1&amp;y=2">doppelt</A>
+<DT><A HREF=https://lose.test/>ohne Quotes</A>
+<DT><A>ohne href</A>
+</DL><p>"#;
+        let mut library = Library::default();
+        let report = library.import_html(html, 9).unwrap();
+        assert_eq!(
+            report,
+            ImportReport {
+                added: 3,
+                skipped: 4
+            }
+        );
+        let by = |url: &str| {
+            library
+                .bookmarks()
+                .iter()
+                .find(|b| b.url == url)
+                .unwrap()
+                .clone()
+        };
+        let a = by("https://a.test/?x=1&y=2");
+        assert_eq!(a.title, "Titel <1> fett");
+        assert_eq!(a.folder.as_deref(), Some("Spiele & Mehr"));
+        assert_eq!(by("https://innen.test/").folder.as_deref(), Some("Innen"));
+        assert_eq!(by("https://lose.test/").folder, None);
+        assert!(
+            library
+                .bookmarks()
+                .iter()
+                .all(|b| b.url.starts_with("https://"))
+        );
+        // Zweiter Import legt nichts doppelt an.
+        assert_eq!(library.import_html(html, 9).unwrap().added, 0);
+    }
+
+    #[test]
+    fn import_roundtrips_export_and_respects_limits() {
+        let mut source = Library::default();
+        source
+            .toggle_bookmark("https://r.test/a?b=1&c=2", "A & B", 1)
+            .unwrap();
+        let id = source.bookmarks()[0].id.clone();
+        source.set_bookmark_folder(&id, Some("Ordner")).unwrap();
+        let mut target = Library::default();
+        target.import_html(&source.export_html(), 2).unwrap();
+        assert_eq!(target.bookmarks()[0].title, "A & B");
+        assert_eq!(target.bookmarks()[0].folder.as_deref(), Some("Ordner"));
+        assert_eq!(target.bookmarks()[0].url, "https://r.test/a?b=1&c=2");
+
+        let big = "x".repeat(MAX_IMPORT_BYTES + 1);
+        assert!(matches!(
+            Library::default().import_html(&big, 0),
+            Err(LibraryError::TooLarge)
+        ));
+
+        let many: String = (0..MAX_BOOKMARKS + 50)
+            .map(|i| format!("<DT><A HREF=\"https://m.test/{i}\">m</A>\n"))
+            .collect();
+        let mut library = Library::default();
+        let report = library.import_html(&many, 0).unwrap();
+        assert_eq!(library.bookmarks().len(), MAX_BOOKMARKS);
+        assert_eq!(report.skipped, 50);
+        // Kaputtes HTML darf nicht abstürzen.
+        let _ = Library::default().import_html("<a href=\"https://x.test/\"<<<>>></a<h3", 0);
     }
 }

@@ -301,6 +301,20 @@ impl Host {
                 });
             }
 
+            Command::ImportBookmarks { html } => {
+                let report = self
+                    .library
+                    .import_html(&html, now_secs())
+                    .map_err(|error| error.to_string())?;
+                if report.added > 0 {
+                    self.library_changed();
+                }
+                return Ok(Response::Imported {
+                    added: u32::try_from(report.added).unwrap_or(u32::MAX),
+                    skipped: u32::try_from(report.skipped).unwrap_or(u32::MAX),
+                });
+            }
+
             Command::SetBookmarkFolder { id, folder } => {
                 self.library
                     .set_bookmark_folder(&id, folder.as_deref())
@@ -1100,5 +1114,26 @@ mod tests {
         ));
         host.finish_download(&id, false, None);
         assert!(host.finished_download_name(&id).is_none(), "fehlgeschlagen");
+    }
+
+    #[test]
+    fn bookmark_import_over_ipc_reports_and_persists_revision() {
+        let mut host = host();
+        let before = state_of(host.handle(Command::GetState)).library_revision;
+        let Response::Imported { added, skipped } = host.handle(Command::ImportBookmarks {
+            html:
+                "<DL><DT><A HREF=\"https://i.test/\">I</A><DT><A HREF=\"javascript:1\">x</A></DL>"
+                    .into(),
+        }) else {
+            panic!("Importbericht erwartet");
+        };
+        assert_eq!((added, skipped), (1, 1));
+        assert!(state_of(host.handle(Command::GetState)).library_revision > before);
+        assert!(matches!(
+            host.handle(Command::ImportBookmarks {
+                html: "x".repeat(6 * 1024 * 1024)
+            }),
+            Response::Error { .. }
+        ));
     }
 }
