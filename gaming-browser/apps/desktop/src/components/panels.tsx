@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { groupByDay, matchesQuery, type Group } from "../lib/groupHistory";
 import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
@@ -221,7 +222,14 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
   };
 
   const isHistory = kind === "history";
-  const items = isHistory ? history.slice(0, 200) : bookmarks;
+  const [query, setQuery] = useState("");
+  const filteredHistory = history.filter((item) => matchesQuery(item, query)).slice(0, 200);
+  const filteredBookmarks = bookmarks.filter((item) => matchesQuery(item, query));
+  const items = isHistory ? filteredHistory : filteredBookmarks;
+  const groups: Group<HistoryItem | BookmarkItem>[] = isHistory
+    ? groupByDay(filteredHistory, Math.floor(Date.now() / 1000))
+    : [{ label: "", items: filteredBookmarks }];
+  const hasAny = isHistory ? history.length > 0 : bookmarks.length > 0;
 
   return (
     <div className="panel">
@@ -237,11 +245,30 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       {state.privateMode && isHistory && (
         <small>Privatmodus aktiv: neue Seiten werden nicht im Verlauf gespeichert.</small>
       )}
-      {items.length === 0 && (
-        <small>{isHistory ? "Noch keine besuchten Seiten." : "Noch keine Lesezeichen. Stern in der Adressleiste setzen."}</small>
+      {hasAny && (
+        <input
+          className="library-search"
+          type="search"
+          placeholder={isHistory ? "Verlauf durchsuchen" : "Lesezeichen durchsuchen"}
+          aria-label="Suchen"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
       )}
+      {items.length === 0 && (
+        <small>
+          {hasAny
+            ? "Keine Treffer."
+            : isHistory
+              ? "Noch keine besuchten Seiten."
+              : "Noch keine Lesezeichen. Stern in der Adressleiste setzen."}
+        </small>
+      )}
+      {groups.map((group) => (
+      <div key={group.label || "all"}>
+      {group.label && <small className="library-group">{group.label}</small>}
       <ul className="library-list">
-        {items.map((item) => (
+        {group.items.map((item) => (
           <li key={item.id}>
             <button className="library-link" onClick={() => open(item.url)} title={item.url}>
               <span className="library-title">{item.title}</span>
@@ -263,6 +290,8 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
           </li>
         ))}
       </ul>
+      </div>
+      ))}
     </div>
   );
 }

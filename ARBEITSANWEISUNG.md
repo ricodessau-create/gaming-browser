@@ -19,7 +19,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Funktionen**
 - [ ] Downloads: Fortschrittsanzeige und Abbrechen offen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – nur Linux per WebKit-`WebKitDownload` über FFI oder `received-data`-Signal möglich; Nachfrage bei gefährlichen Typen noch offen). „Im Ordner zeigen“ ist fertig (Schritt 11).
-- [ ] Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML). (Adressleisten-Vorschläge sind fertig, siehe Schritt 6.)
+- [x] Verlauf: Suche + Datumsgruppen fertig (Schritt 12). [ ] Lesezeichen-Ordner; Import/Export (HTML) noch offen.
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
 - [ ] Installer/Auto-Update, Windows/macOS-Builds und -Tests (bisher nur Linux/WebKitGTK getestet).
@@ -119,3 +119,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 17.12. (Schritt 10): fail-closed für Shields „Strikt“ (`Host::shields_fail_closed`, `done(bool)` im webkit-filter). clippy/Tests grün, App startet ohne Panik. Windows/macOS-Berechtigungen und -Blocker bewusst NICHT begonnen: ungetesteter Sicherheitscode ohne Testumgebung; auf einer Windows-/macOS-Maschine umsetzen.
 
 - 17.12. (Schritt 11): `Command::RevealDownload{id}` (Rust+TS), `Host::finished_download_name`, `reveal_in_file_manager` in der Desktop-App (Linux `xdg-open <Ordner>`, Windows `explorer /select,`, macOS `open -R`; öffnet nie die Datei; Name wird erneut bereinigt, Datei muss im Download-Ordner liegen). Button nur bei fertigen Downloads. Tests: Host + downloads grün. **Nicht live geprüft** (kein Dateimanager in der Sandbox).
+
+- 17.12. (Schritt 12): `apps/desktop/src/lib/groupHistory.ts` (`groupByDay`, `matchesQuery`, lokale Mitternacht, Zeiten in Unix-Sekunden), Suchfeld in `LibraryPanel` (Verlauf und Lesezeichen; mehrere Suchwörter = UND). Logik per Node-Skript in zwei Zeitzonen geprüft (kein JS-Test-Runner im Projekt – ggf. Vitest einführen). UI nicht live per Screenshot geprüft.
