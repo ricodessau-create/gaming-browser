@@ -229,7 +229,8 @@ export default function App() {
               aria-label={`${tab.title}${tab.isSleeping ? " (schlafender Tab)" : ""}${tab.isMuted ? " (stummgeschaltet)" : ""}`}
               onClick={() => void send({ type: "activateTab", payload: { tabId: tab.id } })}
             >
-              {tab.isSleeping ? <Moon size={14} className="tab-sleeping-icon" /> : tab.isMuted ? <VolumeX size={14} className="tab-muted-icon" /> : tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
+              {tab.isSleeping ? <Moon size={14} className="tab-sleeping-icon" /> : tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
+              {tab.isMuted && <VolumeX size={14} className="tab-muted-icon" />}
               {!tab.isPinned && <span>{tab.title}</span>}
               {!tab.isPinned && (
                 <span
