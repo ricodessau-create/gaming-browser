@@ -161,3 +161,11 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Pin-, Schlaf- und Stummschaltungsindikatoren werden unabhängig voneinander gerendert.
 - [x] Ein angehefteter und schlafender Tab zeigt jetzt beide Zustände gleichzeitig; Stummschaltung bleibt zusätzlich sichtbar.
 - [ ] CI für die kombinierte Tab-Anzeige und den Fail-closed-Test abwarten.
+
+
+## Schritt 24 – Strikter Shields-Modus bei nativen Fehlern abgesichert (17.12.2026)
+- [x] Linux: Scheitert bereits der Zugriff auf die native Webview beim Einrichten des Filters, bleibt die Seite im strikten Modus auf `about:blank`.
+- [x] Linux: Außerhalb des strikten Modus wird die zurückgestellte Zielnavigation bei einem Setup-Fehler nicht dauerhaft verschluckt.
+- [x] Windows/macOS: Wenn für die aktuelle Website aktive Strikt-Regeln gelten, startet die Webview zunächst leer. Da der native Filter dort noch fehlt, wird die Seite nicht ungefiltert geladen.
+- [x] Pro Website deaktivierte Shields bleiben von dieser Strikt-Sperre ausgenommen; ohne aktive Regeln wird nicht künstlich blockiert.
+- [ ] CI prüfen; native Windows-/macOS-Filterimplementierung bleibt eine eigene offene Aufgabe.
