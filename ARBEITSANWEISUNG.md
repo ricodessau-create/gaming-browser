@@ -4,26 +4,29 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeits
 Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
 
-## ⚠️ Noch zu erledigen (Stand: aktuell, nach Schritt 6)
+## ⚠️ Noch zu erledigen (Stand: 17.12.2026, nach Schritt 17)
 
 Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Sicherheit & Datenschutz**
-- [x] `session.json` und `library.json` verschlüsselt (Schritt 8, Crate `secure-store`, ChaCha20-Poly1305).
-- [x] Schlüssel liegt im OS-Schlüsselbund (Schritt 9, Crate `keyring` 4, `secure_store::default_key`); ohne Schlüsselbund Rückfall auf `store.key` (0600). **Nicht live mit echtem Schlüsselbund getestet** (Sandbox hat keinen) – auf Windows/macOS/Desktop-Linux prüfen: nach dem ersten Start darf `store.key` nicht mehr existieren.
+- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen: Nach dem ersten Start darf `store.key` nicht mehr existieren; Verhalten bei nicht verfügbarem Schlüsselbund prüfen.
 - [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
-- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – nur Linux ist fertig.
-- [ ] Shields-Zähler „blockiert“ (bleibt 0, WebKit meldet keine Treffer): z. B. Content-Rule `notify`/Skript-Hook.
-- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker, große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
-- [x] Filter-Fehler: Standard bleibt fail-open (Warnung), **Strikt ist fail-closed** (Schritt 10): `webkit_filter::apply` ruft `done(bool)`, `install_shields(..., fail_closed)` navigiert bei Fehler auf `about:blank`. **Pfad nicht live getestet** (Fehler schwer zu erzwingen, z. B. `shield-filters` als Datei statt Ordner anlegen + Strikt einstellen) – beim Testen auch eine Fehlermeldung/Leerseite in der UI erwägen.
+- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – bisher nur Linux fertig.
+- [ ] Shields-Zähler „blockiert“ (echte Trefferzählung fehlt; WebKit liefert keine Trefferdaten).
+- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker sowie große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
+- [ ] Fail-closed-Pfad für Shields „Strikt“ live testen (Fehler gezielt auslösen, z. B. `shield-filters` als Datei statt Ordner anlegen); UI-Fehlermeldung/Leerseite bewerten.
 
 **Funktionen**
-- [ ] Downloads: Fortschrittsanzeige und Abbrechen offen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – nur Linux per WebKit-`WebKitDownload` über FFI oder `received-data`-Signal möglich; Nachfrage bei gefährlichen Typen noch offen). „Im Ordner zeigen“ ist fertig (Schritt 11).
-- [x] Verlauf: Suche + Datumsgruppen fertig (Schritt 12). Lesezeichen-Ordner (einstufig) + HTML-Export fertig (Schritt 13). HTML-Import fertig (Schritt 14). [ ] Echte verschachtelte Ordner offen (Import flacht auf den innersten Namen ab).
-- [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay). [x] Tab-Sleeping und Stummschalten fertig, nur Linux (Schritt 16); Windows/macOS: WebView2 `IsMuted` / WKWebView-Äquivalent und Audio-Erkennung fehlen (dort schläft nie ein Tab, Stumm wirkungslos).
-- [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
+- [ ] Downloads: Fortschrittsanzeige und Abbrechen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – Linux ggf. über WebKit-FFI/`received-data`; Windows/macOS-Lösung untersuchen). Nachfrage bei gefährlichen Typen prüfen.
+- [ ] Echte verschachtelte Lesezeichen-Ordner; HTML-Import flacht derzeit auf den innersten Namen ab.
+- [ ] Ressourcenmonitor-Panel (derzeit deaktiviert).
+- [ ] Game-Mode-Durchsetzung (CPU-/Netzwerk-Limits, FPS-Overlay).
+- [ ] Tab-Sleeping und Stummschalten für **Windows/macOS** (WebView2 `IsMuted` / WKWebView-Äquivalent und Audio-Erkennung; derzeit nur Linux).
+- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung (derzeit kein Key-Check).
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
-- [x] GitHub-Actions-CI angelegt: Rust-Workspace-Check auf Linux/Windows/macOS, Linux-Tests + Clippy sowie Frontend-Typecheck/Lint/Build. PR #14 am 17.12. in `main` gemergt; Workflow ist aktiv, aber GitHub meldet bislang keine zugehörigen Läufe.
+
+**CI / Qualitätssicherung**
+- [ ] GitHub-Actions-CI nach dem Merge verifizieren: Workflow ist aktiv, aber GitHub hat bislang keine zugehörigen Läufe zurückgemeldet. Rust-Checks auf Linux/Windows/macOS sowie Linux-Tests/Clippy und Frontend-Typecheck/Lint/Build müssen tatsächlich grün sein.
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
 
