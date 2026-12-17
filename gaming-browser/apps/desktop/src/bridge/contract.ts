@@ -25,6 +25,8 @@ export type Command =
   | { type: "removeDownload"; payload: { id: string } }
   | { type: "clearDownloads" }
   | { type: "toggleBookmark"; payload: { tabId: string } }
+  | { type: "setBookmarkFolder"; payload: { id: string; folder: string | null } }
+  | { type: "exportBookmarks" }
   | { type: "removeBookmark"; payload: { id: string } }
   | { type: "removeHistoryEntry"; payload: { id: string } }
   | { type: "clearHistory" }
@@ -76,7 +78,7 @@ export type DownloadItem = {
 };
 export type Suggestion = { title: string; url: string; bookmarked: boolean };
 export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
-export type BookmarkItem = { id: string; title: string; url: string };
+export type BookmarkItem = { id: string; title: string; url: string; folder: string | null };
 
 export type Response =
   | { type: "state"; payload: StateDto }

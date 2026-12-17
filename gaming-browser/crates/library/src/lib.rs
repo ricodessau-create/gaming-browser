@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 pub const MAX_HISTORY: usize = 5_000;
 pub const MAX_BOOKMARKS: usize = 2_000;
+pub const MAX_FOLDER_CHARS: usize = 60;
 pub const MAX_TITLE_CHARS: usize = 200;
 pub const MAX_URL_CHARS: usize = 2_048;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -54,6 +55,9 @@ pub struct Bookmark {
     pub title: String,
     pub url: String,
     pub created_at: u64,
+    /// Ordnername (einstufig); `None` = ohne Ordner.
+    #[serde(default)]
+    pub folder: Option<String>,
 }
 
 /// Ein Vorschlag für die Adressleiste.
@@ -102,6 +106,30 @@ fn clean_title(title: &str, url: &str) -> String {
     } else {
         trimmed
     }
+}
+
+/// Ordnernamen: ohne Steuerzeichen, Leerraum zusammengefasst, begrenzt; leer = kein Ordner.
+fn clean_folder(name: &str) -> Option<String> {
+    let cleaned: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_FOLDER_CHARS)
+        .collect();
+    let cleaned = cleaned.trim().to_string();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 impl Library {
@@ -234,9 +262,65 @@ impl Library {
                 title,
                 url,
                 created_at: now,
+                folder: None,
             },
         );
         Ok(true)
+    }
+
+    /// Legt ein Lesezeichen in einen Ordner (`None`/leer = ohne Ordner).
+    pub fn set_bookmark_folder(
+        &mut self,
+        id: &str,
+        folder: Option<&str>,
+    ) -> Result<(), LibraryError> {
+        let bookmark = self
+            .bookmarks
+            .iter_mut()
+            .find(|bookmark| bookmark.id == id)
+            .ok_or(LibraryError::NotFound)?;
+        bookmark.folder = folder.and_then(clean_folder);
+        Ok(())
+    }
+
+    /// Lesezeichen im gängigen Netscape-HTML-Format (von allen Browsern importierbar).
+    /// Alle Texte werden maskiert; es entstehen nur http(s)-Links.
+    pub fn export_html(&self) -> String {
+        let mut folders: Vec<&str> = self
+            .bookmarks
+            .iter()
+            .filter_map(|b| b.folder.as_deref())
+            .collect();
+        folders.sort_unstable();
+        folders.dedup();
+
+        let link = |b: &Bookmark| {
+            format!(
+                "<DT><A HREF=\"{}\" ADD_DATE=\"{}\">{}</A>\n",
+                escape_html(&b.url),
+                b.created_at,
+                escape_html(&b.title)
+            )
+        };
+        let mut out = String::from(
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n",
+        );
+        for folder in folders {
+            out.push_str(&format!("<DT><H3>{}</H3>\n<DL><p>\n", escape_html(folder)));
+            for b in self
+                .bookmarks
+                .iter()
+                .filter(|b| b.folder.as_deref() == Some(folder))
+            {
+                out.push_str(&link(b));
+            }
+            out.push_str("</DL><p>\n");
+        }
+        for b in self.bookmarks.iter().filter(|b| b.folder.is_none()) {
+            out.push_str(&link(b));
+        }
+        out.push_str("</DL><p>\n");
+        out
     }
 
     pub fn remove_bookmark(&mut self, id: &str) -> Result<(), LibraryError> {
@@ -307,6 +391,9 @@ impl Library {
         library
             .bookmarks
             .retain(|bookmark| clean_url(&bookmark.url).is_ok());
+        for bookmark in &mut library.bookmarks {
+            bookmark.folder = bookmark.folder.as_deref().and_then(clean_folder);
+        }
         library.history.truncate(MAX_HISTORY);
         library.bookmarks.truncate(MAX_BOOKMARKS);
         Ok(library)
@@ -482,5 +569,49 @@ mod tests {
         assert!(library.suggest("   ", 5).is_empty());
         assert!(library.suggest("nichts-passt", 5).is_empty());
         assert_eq!(library.suggest("rust", 1).len(), 1);
+    }
+
+    #[test]
+    fn folders_are_cleaned_and_exported_escaped() {
+        let mut library = Library::default();
+        library
+            .toggle_bookmark("https://a.test/?x=1&y=2", "<b>A</b> \"q\"", 5)
+            .unwrap();
+        library.toggle_bookmark("https://b.test/", "B", 6).unwrap();
+        let id = library.bookmarks()[1].id.clone();
+        library
+            .set_bookmark_folder(&id, Some("  Spiele \n <Neu>  "))
+            .unwrap();
+        assert_eq!(
+            library.bookmarks()[1].folder.as_deref(),
+            Some("Spiele <Neu>")
+        );
+        assert!(library.set_bookmark_folder("nope", None).is_err());
+
+        let html = library.export_html();
+        assert!(html.starts_with("<!DOCTYPE NETSCAPE-Bookmark-file-1>"));
+        assert!(html.contains("<H3>Spiele &lt;Neu&gt;</H3>"));
+        assert!(html.contains("HREF=\"https://a.test/?x=1&amp;y=2\""));
+        assert!(html.contains("&lt;b&gt;A&lt;/b&gt; &quot;q&quot;"));
+        assert!(!html.contains("<b>"));
+
+        library.set_bookmark_folder(&id, Some("   ")).unwrap();
+        assert_eq!(library.bookmarks()[1].folder, None);
+    }
+
+    #[test]
+    fn old_files_without_folder_still_load() {
+        let dir = std::env::temp_dir().join(format!("andv-lib-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("library.json");
+        fs::write(
+            &path,
+            r#"{"version":1,"history":[],"bookmarks":[{"id":"1","title":"x","url":"https://ok.example/","created_at":1}]}"#,
+        )
+        .unwrap();
+        let library = Library::load(&path).unwrap();
+        assert_eq!(library.bookmarks()[0].folder, None);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

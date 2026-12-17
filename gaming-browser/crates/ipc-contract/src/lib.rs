@@ -75,6 +75,13 @@ pub enum Command {
     ToggleBookmark {
         tab_id: String,
     },
+    /// Ordner eines Lesezeichens setzen (`None`/leer = ohne Ordner).
+    SetBookmarkFolder {
+        id: String,
+        folder: Option<String>,
+    },
+    /// Schreibt alle Lesezeichen als HTML-Datei in den Download-Ordner.
+    ExportBookmarks,
     RemoveBookmark {
         id: String,
     },
@@ -166,6 +173,7 @@ pub struct BookmarkDto {
     pub id: String,
     pub title: String,
     pub url: String,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
