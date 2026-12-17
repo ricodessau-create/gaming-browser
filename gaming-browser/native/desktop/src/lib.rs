@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
@@ -47,7 +48,16 @@ struct Pages {
     filters: HashMap<String, String>,
     /// Ob die vorhandenen Seiten-Webviews im Privatmodus (nicht persistent) erzeugt wurden.
     private_mode: bool,
+    /// Tab-ID → zuletzt gesetzter Stumm-Zustand der Webview.
+    muted: HashMap<String, bool>,
+    /// Tab-ID → letzter Zeitpunkt, an dem der Tab aktiv war.
+    last_active: HashMap<String, Instant>,
+    /// Schlafende Tabs: Webview geschlossen, Adresse bleibt; wird beim Aktivieren neu geladen.
+    sleeping: HashSet<String>,
 }
+
+/// Nach dieser Zeit ohne Nutzung schläft ein Hintergrund-Tab ein (Speicher frei).
+const SLEEP_AFTER: Duration = Duration::from_secs(10 * 60);
 
 struct AppState {
     host: Mutex<Host>,
@@ -334,6 +344,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         }
         pages.loaded.clear();
         pages.filters.clear();
+        pages.muted.clear();
+        pages.sleeping.clear();
         pages.private_mode = snapshot.private_mode;
     }
 
@@ -351,6 +363,9 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         }
         pages.loaded.remove(&id);
         pages.filters.remove(&id);
+        pages.muted.remove(&id);
+        pages.last_active.remove(&id);
+        pages.sleeping.remove(&id);
     }
 
     let bounds = pages.bounds;
@@ -361,6 +376,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         if !is_web_url(&tab.url) {
             // Startseite oder interne Seite: keine Webseite anzeigen.
             pages.filters.remove(&tab.id);
+            pages.muted.remove(&tab.id);
+            pages.sleeping.remove(&tab.id);
             if pages.loaded.remove(&tab.id).is_some() {
                 if let Some(webview) = app.get_webview(&name) {
                     let _ = webview.close();
@@ -369,8 +386,22 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             continue;
         }
 
+        if tab.is_active {
+            pages.sleeping.remove(&tab.id);
+            pages.last_active.insert(tab.id.clone(), Instant::now());
+        } else {
+            pages
+                .last_active
+                .entry(tab.id.clone())
+                .or_insert_with(Instant::now);
+            if pages.sleeping.contains(&tab.id) {
+                continue; // schläft: keine Webview, bis der Tab wieder aktiv wird
+            }
+        }
+
         match pages.loaded.get(&tab.id).cloned() {
             None => {
+                pages.muted.insert(tab.id.clone(), false);
                 let rules = shield_rules(app, &tab.url);
                 pages.filters.insert(tab.id.clone(), rules_id(&rules));
                 create_page(
@@ -403,6 +434,13 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             pages.filters.insert(tab.id.clone(), wanted);
         }
 
+        if pages.muted.get(&tab.id).copied().unwrap_or(false) != tab.is_muted {
+            if let Some(webview) = app.get_webview(&name) {
+                set_page_muted(&webview, tab.is_muted);
+                pages.muted.insert(tab.id.clone(), tab.is_muted);
+            }
+        }
+
         if let Some(webview) = app.get_webview(&name) {
             match bounds {
                 Some(bounds) if tab.is_active => {
@@ -414,6 +452,96 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                 }
             }
         }
+    }
+}
+
+/// Schaltet den Ton einer Seiten-Webview stumm (nur Linux/WebKitGTK; sonst wirkungslos).
+#[cfg(target_os = "linux")]
+fn set_page_muted(webview: &Webview, muted: bool) {
+    use webkit2gtk::WebViewExt;
+    let _ = webview.with_webview(move |platform| {
+        let view = platform.inner();
+        view.set_is_muted(muted);
+        if cfg!(debug_assertions) {
+            eprintln!(
+                "Tab stumm: gewünscht {muted}, WebKit meldet {}",
+                view.is_muted()
+            );
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn set_page_muted(_webview: &Webview, _muted: bool) {}
+
+/// Spielt die Seite gerade Ton ab? Im Zweifel `true`, damit nie ein laufender Tab einschläft.
+#[cfg(target_os = "linux")]
+fn page_plays_audio(webview: &Webview) -> bool {
+    use webkit2gtk::WebViewExt;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    if webview
+        .with_webview(move |platform| {
+            let _ = sender.send(platform.inner().is_playing_audio());
+        })
+        .is_err()
+    {
+        return true;
+    }
+    receiver
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap_or(true)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn page_plays_audio(_webview: &Webview) -> bool {
+    true
+}
+
+/// Entscheidet, ob ein Tab einschlafen darf.
+fn should_sleep(idle: Duration, limit: Duration, is_active: bool, plays_audio: bool) -> bool {
+    !is_active && !plays_audio && idle >= limit
+}
+
+/// Schaltet lange ungenutzte Hintergrund-Tabs in den Schlaf (Webview schließen, Adresse behalten).
+fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
+    let state = app.state::<AppState>();
+    let _serial = lock(&state.serial);
+    let active = match lock(&state.host).handle(Command::GetState) {
+        Response::State(snapshot) => snapshot.active_tab_id,
+        _ => None,
+    };
+    let candidates: Vec<String> = {
+        let pages = lock(&state.pages);
+        pages
+            .loaded
+            .keys()
+            .filter(|id| {
+                let idle = pages
+                    .last_active
+                    .get(*id)
+                    .map_or(Duration::ZERO, Instant::elapsed);
+                !pages.sleeping.contains(*id)
+                    && should_sleep(idle, limit, active.as_deref() == Some(id.as_str()), false)
+            })
+            .cloned()
+            .collect()
+    };
+    for id in candidates {
+        let Some(webview) = app.get_webview(&page_label(&id)) else {
+            continue;
+        };
+        if page_plays_audio(&webview) {
+            continue;
+        }
+        let _ = webview.close();
+        if cfg!(debug_assertions) {
+            eprintln!("Tab {id} schläft jetzt");
+        }
+        let mut pages = lock(&state.pages);
+        pages.loaded.remove(&id);
+        pages.filters.remove(&id);
+        pages.muted.remove(&id);
+        pages.sleeping.insert(id);
     }
 }
 
@@ -477,6 +605,23 @@ pub fn run() {
                 host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),
                 serial: Mutex::new(()),
+            });
+
+            // Hintergrund-Tabs schlafen lassen (Debug-Builds: Zeit per Umgebungsvariable testbar).
+            let sleep_limit = if cfg!(debug_assertions) {
+                std::env::var("ANDROMEDA_SLEEP_SECS")
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .map_or(SLEEP_AFTER, Duration::from_secs)
+            } else {
+                SLEEP_AFTER
+            };
+            let sleeper = app.handle().clone();
+            thread::spawn(move || {
+                loop {
+                    thread::sleep(Duration::from_secs(5).min(sleep_limit));
+                    sleep_idle_tabs(&sleeper, sleep_limit);
+                }
             });
 
             let window = WindowBuilder::new(app, MAIN_WINDOW)
@@ -692,4 +837,18 @@ fn download_directory(app: &AppHandle) -> Option<std::path::PathBuf> {
         .ok()?;
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_idle_silent_background_tabs_sleep() {
+        let limit = Duration::from_secs(600);
+        assert!(should_sleep(Duration::from_secs(600), limit, false, false));
+        assert!(!should_sleep(Duration::from_secs(599), limit, false, false));
+        assert!(!should_sleep(Duration::from_secs(9999), limit, true, false));
+        assert!(!should_sleep(Duration::from_secs(9999), limit, false, true));
+    }
 }
