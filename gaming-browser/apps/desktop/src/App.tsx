@@ -225,11 +225,11 @@ export default function App() {
             <button
               className={`browser-tab ${tab.isActive ? "active" : ""} ${tab.isPinned ? "pinned" : ""} ${tab.isSleeping ? "sleeping" : ""}`}
               key={tab.id}
-              title={`${tab.title}${tab.isSleeping ? " · Tab schläft und wird beim Öffnen neu geladen" : ""}`}
-              aria-label={`${tab.title}${tab.isSleeping ? " (schlafender Tab)" : ""}`}
+              title={`${tab.title}${tab.isSleeping ? " · Tab schläft und wird beim Öffnen neu geladen" : ""}${tab.isMuted ? " · Stummgeschaltet" : ""}`}
+              aria-label={`${tab.title}${tab.isSleeping ? " (schlafender Tab)" : ""}${tab.isMuted ? " (stummgeschaltet)" : ""}`}
               onClick={() => void send({ type: "activateTab", payload: { tabId: tab.id } })}
             >
-              {tab.isSleeping ? <Moon size={14} className="tab-sleeping-icon" /> : tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
+              {tab.isSleeping ? <Moon size={14} className="tab-sleeping-icon" /> : tab.isMuted ? <VolumeX size={14} className="tab-muted-icon" /> : tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
               {!tab.isPinned && <span>{tab.title}</span>}
               {!tab.isPinned && (
                 <span
