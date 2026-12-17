@@ -669,6 +669,28 @@ mod tests {
     }
 
     #[test]
+    fn shields_fail_closed_only_in_strict_mode() {
+        let mut host = host();
+
+        assert!(!host.shields_fail_closed(), "Standardmodus bleibt kompatibel");
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Strict,
+        });
+        assert!(host.shields_fail_closed(), "Strikt muss bei Filterfehlern sperren");
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Off,
+        });
+        assert!(!host.shields_fail_closed(), "Aus darf nicht als strikt gelten");
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Standard,
+        });
+        assert!(!host.shields_fail_closed(), "Standard darf nicht als strikt gelten");
+    }
+
+    #[test]
     fn requests_are_blocked_and_counted() {
         let mut host = host();
 
