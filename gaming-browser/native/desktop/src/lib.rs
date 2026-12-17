@@ -235,8 +235,7 @@ fn create_page(
 
     // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
     // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
-    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed()
-        && rules.is_some();
+    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed() && rules.is_some();
     let defer_load = cfg!(target_os = "linux") || fail_closed;
     let initial = if defer_load {
         Url::parse("about:blank").expect("gültige URL")
