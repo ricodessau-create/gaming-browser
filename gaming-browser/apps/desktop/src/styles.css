@@ -1190,3 +1190,7 @@ input:focus-visible {
 .folder-edit {
   flex-basis: 100%;
 }
+
+.panel-button {
+  white-space: nowrap;
+}
