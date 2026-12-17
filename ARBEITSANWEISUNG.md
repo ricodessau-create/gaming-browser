@@ -155,3 +155,9 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Test prüft Standard, Strikt, Aus und die Rückkehr zu Standard.
 - [ ] CI-Ergebnis für den neuen Test abwarten.
 - [ ] Native Fehlerpfade auf Linux sowie die noch offenen Windows-/macOS-Schutzadapter weiter prüfen.
+
+
+## Schritt 23 – Tab-Statusanzeigen kombinierbar gemacht (17.12.2026)
+- [x] Pin-, Schlaf- und Stummschaltungsindikatoren werden unabhängig voneinander gerendert.
+- [x] Ein angehefteter und schlafender Tab zeigt jetzt beide Zustände gleichzeitig; Stummschaltung bleibt zusätzlich sichtbar.
+- [ ] CI für die kombinierte Tab-Anzeige und den Fail-closed-Test abwarten.
