@@ -141,3 +141,10 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft jetzt neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab. Game-Mode-Ausnahme bleibt offen.
 
 - 17.12. (Schritt 20): CI korrigiert: Jeder Rust-Matrix-Job installiert Node 24, führt `npm ci` und `npm run build` aus, bevor `cargo check` läuft. Ursache des macOS-Fehlers war `tauri::generate_context!()` mit fehlendem `dist/desktop`. Windows/macOS-Checks waren dadurch ebenfalls gefährdet. Änderung wartet noch auf einen vollständigen CI-Lauf.
+
+
+## Schritt 21 – Stummgeschaltete Tabs sichtbar machen (17.12.2026)
+- [x] Tabs zeigen jetzt ein Lautlos-Symbol, wenn der jeweilige Tab stummgeschaltet ist.
+- [x] Tooltip und barrierefreier Name nennen den Stummschaltungsstatus; der Hinweis bleibt auch bei schlafenden Tabs erhalten.
+- [x] Vorhandene `setMuted`-Funktion der aktiven Tab-Leiste bleibt unverändert; die Tab-Anzeige nutzt ausschließlich den bereits synchronisierten `isMuted`-Status.
+- [ ] CI-Lauf für diesen Commit vollständig abwarten.
