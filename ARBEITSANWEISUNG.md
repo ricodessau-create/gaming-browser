@@ -10,7 +10,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
 **Sicherheit & Datenschutz**
 - [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen: Nach dem ersten Start darf `store.key` nicht mehr existieren; Verhalten bei nicht verfügbarem Schlüsselbund prüfen.
-- [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
+- [x] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) plattformübergreifend über Tauri `on_permission_request` (Windows/WebView2, macOS/WKUIDelegate, Linux/WebKitGTK); jede Anfrage wird explizit abgelehnt.
 - [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – bisher nur Linux fertig.
 - [ ] Shields-Zähler „blockiert“ (echte Trefferzählung fehlt; WebKit liefert keine Trefferdaten).
 - [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker sowie große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
@@ -169,3 +169,14 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Windows/macOS: Wenn für die aktuelle Website aktive Strikt-Regeln gelten, startet die Webview zunächst leer. Da der native Filter dort noch fehlt, wird die Seite nicht ungefiltert geladen.
 - [x] Pro Website deaktivierte Shields bleiben von dieser Strikt-Sperre ausgenommen; ohne aktive Regeln wird nicht künstlich blockiert.
 - [ ] CI prüfen; native Windows-/macOS-Filterimplementierung bleibt eine eigene offene Aufgabe.
+
+
+## Änderungsschritt 25 – Plattformübergreifende Berechtigungssperre (17.12.2026)
+
+- Die bisherige Linux-spezifische WebKitGTK-Berechtigungsbehandlung und der leere Windows/macOS-Stub wurden entfernt.
+- Jede Tab-Webview erhält bereits beim Erzeugen `.on_permission_request(|_, _| PermissionResponse::Deny)`.
+- Tauri 2.13.0 setzt dies nativ über WebView2 (Windows), WKUIDelegate (macOS) und WebKitGTK (Linux) um.
+- Die Ablehnung erfolgt vor dem Start der Webview-Navigation und vermeidet ein Zeitfenster ohne registrierten Handler.
+- Der Handler lehnt alle von Tauri gemeldeten Web-Berechtigungsanfragen ab; keine Webseite kann Kamera, Mikrofon, Standort oder Benachrichtigungen über diese Anfrage-API freischalten.
+- Hinweis: Bereits dauerhaft gespeicherte Berechtigungsentscheidungen in einem Webview-Profil werden laut Tauri nicht erneut an den Handler gemeldet. Die Profile müssen deshalb zusätzlich ohne persistente Freigaben getestet werden.
+- CI-Korrektur: Nach Entfernen von `thiserror` aus `network-engine` wurde der Eintrag auch aus `Cargo.lock` entfernt, damit `cargo check --locked` reproduzierbar bleibt.
