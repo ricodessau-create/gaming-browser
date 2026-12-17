@@ -508,18 +508,33 @@ fn page_plays_audio(_webview: &Webview) -> bool {
 }
 
 /// Entscheidet, ob ein Tab einschlafen darf.
-fn should_sleep(idle: Duration, limit: Duration, is_active: bool, plays_audio: bool) -> bool {
-    !is_active && !plays_audio && idle >= limit
+fn should_sleep(
+    idle: Duration,
+    limit: Duration,
+    is_active: bool,
+    is_pinned: bool,
+    plays_audio: bool,
+) -> bool {
+    !is_active && !is_pinned && !plays_audio && idle >= limit
 }
 
 /// Schaltet lange ungenutzte Hintergrund-Tabs in den Schlaf (Webview schließen, Adresse behalten).
 fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
-    let active = match lock(&state.host).handle(Command::GetState) {
-        Response::State(snapshot) => snapshot.active_tab_id,
-        _ => None,
-    };
+    let (active, pinned): (Option<String>, HashSet<String>) =
+        match lock(&state.host).handle(Command::GetState) {
+            Response::State(snapshot) => (
+                snapshot.active_tab_id,
+                snapshot
+                    .tabs
+                    .into_iter()
+                    .filter(|tab| tab.is_pinned)
+                    .map(|tab| tab.id)
+                    .collect(),
+            ),
+            _ => (None, HashSet::new()),
+        };
     let candidates: Vec<String> = {
         let pages = lock(&state.pages);
         pages
@@ -531,7 +546,13 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
                     .get(*id)
                     .map_or(Duration::ZERO, Instant::elapsed);
                 !pages.sleeping.contains(*id)
-                    && should_sleep(idle, limit, active.as_deref() == Some(id.as_str()), false)
+                    && should_sleep(
+                        idle,
+                        limit,
+                        active.as_deref() == Some(id.as_str()),
+                        pinned.contains(*id),
+                        false,
+                    )
             })
             .cloned()
             .collect()
@@ -862,9 +883,10 @@ mod tests {
     #[test]
     fn only_idle_silent_background_tabs_sleep() {
         let limit = Duration::from_secs(600);
-        assert!(should_sleep(Duration::from_secs(600), limit, false, false));
-        assert!(!should_sleep(Duration::from_secs(599), limit, false, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, true, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, false, true));
+        assert!(should_sleep(Duration::from_secs(600), limit, false, false, false));
+        assert!(!should_sleep(Duration::from_secs(599), limit, false, false, false));
+        assert!(!should_sleep(Duration::from_secs(9999), limit, true, false, false));
+        assert!(!should_sleep(Duration::from_secs(9999), limit, false, true, false));
+        assert!(!should_sleep(Duration::from_secs(9999), limit, false, false, true));
     }
 }

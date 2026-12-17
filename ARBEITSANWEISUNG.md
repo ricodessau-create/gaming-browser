@@ -4,7 +4,7 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeits
 Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
 
-## ⚠️ Noch zu erledigen (Stand: 17.12.2026, nach Schritt 17)
+## ⚠️ Noch zu erledigen (Stand: 17.12.2026, nach Schritt 19)
 
 Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
@@ -133,7 +133,9 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 
 - 17.12. (Schritt 15): Live-Durchklick der Oberfläche in Xvfb (Screenshots per `import -window root`, Eingaben per `xdotool`; im GTK-Dateidialog `xdotool type` mit `--delay 120` und kurzem Pfad, sonst verschluckt die Autovervollständigung Zeichen). Alles Genannte funktionierte. Kleine CSS-Korrektur (`.panel-button` ohne Umbruch).
 
-- 17.12. (Schritt 16): `set_page_muted` (WebKitGTK `set_is_muted`, in `sync_pages` bei Änderung von `tab.is_muted`) und Tab-Sleeping: `Pages.{muted,last_active,sleeping}`, Hintergrund-Thread `sleep_idle_tabs` (alle 5–30 s … Ablauf `SLEEP_AFTER` = 10 min, nicht der aktive Tab, nie bei laufendem Ton – `page_plays_audio`, im Zweifel `true`). Schlafender Tab: Webview geschlossen, URL bleibt, beim Aktivieren neu geladen (Formulareingaben gehen verloren). Debug-Builds: `ANDROMEDA_SLEEP_SECS=15` zum Testen. **Live verifiziert:** Tab schlief ein (WebKit-Prozesse 3→2), Reload beim Zurückwechseln (Server-Log mit `Cache-Control: no-store`-Server), Stumm: WebKit meldet `is_muted` true/false. Offen: Einstellung/Ausnahmen (z. B. Game-Mode-Tabs nie schlafen lassen), Ton-Symbol bei laufendem Audio.
+- 17.12. (Schritt 16): `set_page_muted` (WebKitGTK `set_is_muted`, in `sync_pages` bei Änderung von `tab.is_muted`) und Tab-Sleeping: `Pages.{muted,last_active,sleeping}`, Hintergrund-Thread `sleep_idle_tabs` (alle 5–30 s … Ablauf `SLEEP_AFTER` = 10 min, nicht der aktive Tab, nie bei laufendem Ton – `page_plays_audio`, im Zweifel `true`). Schlafender Tab: Webview geschlossen, URL bleibt, beim Aktivieren neu geladen (Formulareingaben gehen verloren). Debug-Builds: `ANDROMEDA_SLEEP_SECS=15` zum Testen. **Live verifiziert:** Tab schlief ein (WebKit-Prozesse 3→2), Reload beim Zurückwechseln (Server-Log mit `Cache-Control: no-store`-Server), Stumm: WebKit meldet `is_muted` true/false. Offen: Game-Mode-Tabs ausdrücklich vom Einschlafen ausnehmen; Ton-Symbol bei laufendem Audio.
 
 
-- 17.12. (Schritt 18): UI zeigt schlafende Tabs mit Mond-Symbol, dezenter Darstellung, Tooltip und zugänglicher Kennzeichnung. Der Rust-/TypeScript-IPC-Vertrag enthält `isSleeping`; die Desktop-Hülle ergänzt den Zustand sowohl nach normalen Host-Befehlen als auch unmittelbar nach dem Einschlafen. Noch nicht auf echter GUI bzw. in CI verifiziert.
+- 17.12. (Schritt 18): UI zeigt schlafende Tabs mit Mond-Symbol, dezenter Darstellung, Tooltip und zugänglicher Kennzeichnung. Der Rust-/TypeScript-IPC-Vertrag enthält `isSleeping`; die Desktop-Hülle ergänzt den Zustand sowohl nach normalen Host-Befehlen als auch unmittelbar nach dem Einschlafen. Noch nicht auf echter GUI verifiziert.
+
+- 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft jetzt neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab. Game-Mode-Ausnahme bleibt offen.
