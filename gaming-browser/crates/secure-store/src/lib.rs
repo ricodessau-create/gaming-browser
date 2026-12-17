@@ -26,6 +26,8 @@ pub enum StoreError {
     Decrypt,
     #[error("Schlüsseldatei ist ungültig")]
     BadKey,
+    #[error("Schlüsselbund nicht verfügbar")]
+    Keyring,
 }
 
 /// 256-Bit-Schlüssel. Wird beim Löschen überschrieben und nie ausgegeben.
@@ -89,6 +91,90 @@ impl KeyProvider for FileKeyProvider {
             Err(error) => Err(error.into()),
         }
     }
+}
+
+/// Ablage für ein einzelnes Geheimnis (OS-Schlüsselbund; in Tests ein Speicher-Fake).
+pub trait SecretBackend {
+    /// `Ok(None)` = noch nichts gespeichert; `Err` = Schlüsselbund nicht verfügbar.
+    fn get(&self) -> Result<Option<Vec<u8>>, StoreError>;
+    fn set(&self, secret: &[u8]) -> Result<(), StoreError>;
+}
+
+/// OS-Schlüsselbund (Secret Service, Windows-Anmeldeinformationsverwaltung, macOS-Schlüsselbund).
+pub struct KeyringBackend {
+    entry: keyring::Entry,
+}
+
+impl KeyringBackend {
+    pub fn new(service: &str, user: &str) -> Result<Self, StoreError> {
+        let entry = keyring::Entry::new(service, user).map_err(|_| StoreError::Keyring)?;
+        Ok(Self { entry })
+    }
+}
+
+impl SecretBackend for KeyringBackend {
+    fn get(&self) -> Result<Option<Vec<u8>>, StoreError> {
+        match self.entry.get_secret() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err(StoreError::Keyring),
+        }
+    }
+
+    fn set(&self, secret: &[u8]) -> Result<(), StoreError> {
+        self.entry
+            .set_secret(secret)
+            .map_err(|_| StoreError::Keyring)
+    }
+}
+
+/// Schlüssel im Schlüsselbund. Ist dort keiner, wird ein vorhandener Dateischlüssel
+/// übernommen (und die Datei danach gelöscht) oder ein neuer erzeugt. Ist der
+/// Schlüsselbund nicht verfügbar, nutzt der Aufrufer die Schlüsseldatei.
+pub struct KeyringProvider<B: SecretBackend> {
+    backend: B,
+    legacy_file: Option<PathBuf>,
+}
+
+impl<B: SecretBackend> KeyringProvider<B> {
+    pub fn new(backend: B, legacy_file: Option<PathBuf>) -> Self {
+        Self {
+            backend,
+            legacy_file,
+        }
+    }
+}
+
+impl<B: SecretBackend> KeyProvider for KeyringProvider<B> {
+    fn key(&self) -> Result<Key, StoreError> {
+        if let Some(secret) = self.backend.get()? {
+            let array: [u8; KEY_LEN] = secret.try_into().map_err(|_| StoreError::BadKey)?;
+            return Ok(Key::from_bytes(array));
+        }
+        let (key, migrated) = match &self.legacy_file {
+            Some(path) if path.exists() => (FileKeyProvider::new(path).key()?, true),
+            _ => (Key::generate()?, false),
+        };
+        self.backend.set(&key.0)?;
+        // Erst löschen, wenn der Schlüsselbund den Schlüssel sicher zurückgibt.
+        if migrated && self.backend.get()?.as_deref() == Some(&key.0[..]) {
+            if let Some(path) = &self.legacy_file {
+                let _ = fs::remove_file(path);
+            }
+        }
+        Ok(key)
+    }
+}
+
+/// Bevorzugt den Schlüsselbund, sonst die Schlüsseldatei in `dir`.
+pub fn default_key(dir: &Path) -> Result<Key, StoreError> {
+    let file = dir.join("store.key");
+    if let Ok(backend) = KeyringBackend::new("com.andromeda.browser", "store-key") {
+        if let Ok(key) = KeyringProvider::new(backend, Some(file.clone())).key() {
+            return Ok(key);
+        }
+    }
+    FileKeyProvider::new(file).key()
 }
 
 pub fn seal(key: &Key, plaintext: &[u8]) -> Result<Vec<u8>, StoreError> {
@@ -179,6 +265,70 @@ mod tests {
     fn legacy_plaintext_passes_through() {
         let key = Key::generate().unwrap();
         assert_eq!(open(&key, b"{\"a\":1}").unwrap(), b"{\"a\":1}");
+    }
+
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct Fake {
+        value: RefCell<Option<Vec<u8>>>,
+        broken: bool,
+    }
+
+    impl SecretBackend for Fake {
+        fn get(&self) -> Result<Option<Vec<u8>>, StoreError> {
+            if self.broken {
+                return Err(StoreError::Keyring);
+            }
+            Ok(self.value.borrow().clone())
+        }
+        fn set(&self, secret: &[u8]) -> Result<(), StoreError> {
+            if self.broken {
+                return Err(StoreError::Keyring);
+            }
+            *self.value.borrow_mut() = Some(secret.to_vec());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn keyring_provider_creates_then_reuses_key() {
+        let provider = KeyringProvider::new(Fake::default(), None);
+        let sealed = seal(&provider.key().unwrap(), b"a").unwrap();
+        assert_eq!(open(&provider.key().unwrap(), &sealed).unwrap(), b"a");
+    }
+
+    #[test]
+    fn keyring_provider_migrates_and_deletes_file_key() {
+        let dir = std::env::temp_dir().join(format!("andv-mig-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("store.key");
+        let old = FileKeyProvider::new(&file).key().unwrap();
+        let sealed = seal(&old, b"alt").unwrap();
+        let provider = KeyringProvider::new(Fake::default(), Some(file.clone()));
+        assert_eq!(open(&provider.key().unwrap(), &sealed).unwrap(), b"alt");
+        assert!(!file.exists());
+        assert_eq!(open(&provider.key().unwrap(), &sealed).unwrap(), b"alt");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn broken_keyring_keeps_file_key() {
+        let dir = std::env::temp_dir().join(format!("andv-brk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("store.key");
+        FileKeyProvider::new(&file).key().unwrap();
+        let broken = Fake {
+            broken: true,
+            ..Default::default()
+        };
+        assert!(
+            KeyringProvider::new(broken, Some(file.clone()))
+                .key()
+                .is_err()
+        );
+        assert!(file.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -447,12 +447,11 @@ pub fn run() {
 
             // Schlüssel für die lokalen Dateien. Fehlt er, startet der Browser lieber
             // ohne Sitzung/Verlauf zu schreiben als im Klartext (None = Klartext nur in Tests).
-            let key = app.path().app_data_dir().ok().and_then(|dir| {
-                use secure_store::KeyProvider;
-                secure_store::FileKeyProvider::new(dir.join("store.key"))
-                    .key()
-                    .ok()
-            });
+            let key = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .and_then(|dir| secure_store::default_key(&dir).ok());
             let session_path = key.as_ref().and(session_path);
 
             app.manage(AppState {
