@@ -23,7 +23,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay). [x] Tab-Sleeping und Stummschalten fertig, nur Linux (Schritt 16); Windows/macOS: WebView2 `IsMuted` / WKWebView-Äquivalent und Audio-Erkennung fehlen (dort schläft nie ein Tab, Stumm wirkungslos).
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
-- [x] GitHub-Actions-CI angelegt: Rust-Workspace-Check auf Linux/Windows/macOS, Linux-Tests + Clippy sowie Frontend-Typecheck/Lint/Build. PR #14; Workflow-Läufe müssen nach Aktivierung geprüft werden.
+- [x] GitHub-Actions-CI angelegt: Rust-Workspace-Check auf Linux/Windows/macOS, Linux-Tests + Clippy sowie Frontend-Typecheck/Lint/Build. PR #14 am 17.12. in `main` gemergt; Workflow ist aktiv, aber GitHub meldet bislang keine zugehörigen Läufe.
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
 
@@ -103,7 +103,7 @@ Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
 Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
 
 ## Änderungslog
-- 17.12. (Schritt 17): `.github/workflows/ci.yml` ergänzt. CI prüft Rust auf Linux/Windows/macOS sowie Rust-Tests/Clippy und React/TypeScript-Build. PR #14 offen; für den neu angelegten Workflow wurden noch keine Actions-Läufe zurückgemeldet, daher noch nicht als grün verifiziert.
+- 17.12. (Schritt 17): `.github/workflows/ci.yml` ergänzt. CI prüft Rust auf Linux/Windows/macOS sowie Rust-Tests/Clippy und React/TypeScript-Build. PR #14 in `main` gemergt. Der Workflow ist aktiv; GitHub liefert für den Merge-Commit noch keine Workflow-Läufe zurück. CI daher noch nicht als grün verifiziert.
 - Schritt 1: Linux-Berechtigungssperre implementiert und im Live-Test bestätigt (Debug-Ausgabe danach entfernt).
 - Schritt 2: native Shields (Linux) implementiert, regex-Fehler (Alternation) gefunden und behoben, live verifiziert, Regeln in `network-engine` getestet.
 - Schritt 3a: Dateirechte 0600 für Sitzungsdatei, Privatmodus (Host + UI) mit Tests.
