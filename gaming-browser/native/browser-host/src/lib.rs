@@ -499,6 +499,7 @@ impl Host {
                     is_active: tab.is_active,
                     is_pinned: tab.is_pinned,
                     is_muted: tab.is_muted,
+                    is_sleeping: false,
                     can_go_back: tab.can_go_back,
                     can_go_forward: tab.can_go_forward,
                     is_loading: tab.navigation_state == NavigationState::Loading,

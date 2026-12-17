@@ -208,6 +208,16 @@ input:focus-visible {
   cursor: pointer;
 }
 
+.browser-tab.sleeping {
+  color: #929bb8;
+  opacity: 0.78;
+}
+
+.tab-sleeping-icon {
+  color: #b79aff;
+  flex: 0 0 auto;
+}
+
 .browser-tab.active {
   border-color: var(--border);
   border-bottom-color: #11182d;

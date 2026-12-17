@@ -48,6 +48,7 @@ export type TabDto = {
   isActive: boolean;
   isPinned: boolean;
   isMuted: boolean;
+  isSleeping: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   isLoading: boolean;

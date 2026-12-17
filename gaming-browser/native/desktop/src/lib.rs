@@ -132,10 +132,20 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
         if let Some(webview) = reload_tab.and_then(|id| app.get_webview(&page_label(&id))) {
             let _ = webview.reload();
         }
+        let mut snapshot = snapshot;
+        mark_sleeping_tabs(app, &mut snapshot);
         let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
     }
 
     response
+}
+
+fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
+    let state = app.state::<AppState>();
+    let pages = lock(&state.pages);
+    for tab in &mut snapshot.tabs {
+        tab.is_sleeping = pages.sleeping.contains(&tab.id);
+    }
 }
 
 /// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus immer in einem
@@ -543,6 +553,12 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
         pages.muted.remove(&id);
         pages.sleeping.insert(id);
     }
+    let mut snapshot = match lock(&state.host).handle(Command::GetState) {
+        Response::State(snapshot) => snapshot,
+        _ => return,
+    };
+    mark_sleeping_tabs(app, &mut snapshot);
+    let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
 }
 
 /// Einziger Befehlskanal der Oberfläche zum Kern.

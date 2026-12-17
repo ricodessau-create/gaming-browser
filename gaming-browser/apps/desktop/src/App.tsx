@@ -12,6 +12,7 @@ import {
   History,
   Home,
   Menu,
+  Moon,
   Pin,
   Plus,
   RefreshCw,
@@ -222,11 +223,13 @@ export default function App() {
         <div className="tabs-list">
           {tabs.map((tab) => (
             <button
-              className={`browser-tab ${tab.isActive ? "active" : ""} ${tab.isPinned ? "pinned" : ""}`}
+              className={`browser-tab ${tab.isActive ? "active" : ""} ${tab.isPinned ? "pinned" : ""} ${tab.isSleeping ? "sleeping" : ""}`}
               key={tab.id}
+              title={`${tab.title}${tab.isSleeping ? " · Tab schläft und wird beim Öffnen neu geladen" : ""}`}
+              aria-label={`${tab.title}${tab.isSleeping ? " (schlafender Tab)" : ""}`}
               onClick={() => void send({ type: "activateTab", payload: { tabId: tab.id } })}
             >
-              {tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
+              {tab.isSleeping ? <Moon size={14} className="tab-sleeping-icon" /> : tab.isPinned ? <Pin size={13} /> : <Globe size={14} />}
               {!tab.isPinned && <span>{tab.title}</span>}
               {!tab.isPinned && (
                 <span
