@@ -148,3 +148,10 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Tooltip und barrierefreier Name nennen den Stummschaltungsstatus; der Hinweis bleibt auch bei schlafenden Tabs erhalten.
 - [x] Vorhandene `setMuted`-Funktion der aktiven Tab-Leiste bleibt unverändert; die Tab-Anzeige nutzt ausschließlich den bereits synchronisierten `isMuted`-Status.
 - [ ] CI-Lauf für diesen Commit vollständig abwarten.
+
+
+## Schritt 22 – Fail-closed-Schutzregel automatisiert abgesichert (17.12.2026)
+- [x] Host-Test ergänzt: Nur die Shields-Stufe „Strikt“ aktiviert das Fail-closed-Verhalten.
+- [x] Test prüft Standard, Strikt, Aus und die Rückkehr zu Standard.
+- [ ] CI-Ergebnis für den neuen Test abwarten.
+- [ ] Native Fehlerpfade auf Linux sowie die noch offenen Windows-/macOS-Schutzadapter weiter prüfen.
