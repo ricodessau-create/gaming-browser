@@ -233,9 +233,11 @@ fn create_page(
     let window_app = app.clone();
     let download_app = app.clone();
 
-    // Unter Linux startet die Webview leer; die echte Seite wird erst geladen, wenn der
-    // Shields-Filter wirksam ist, damit auch die allerersten Anfragen gefiltert werden.
-    let defer_load = cfg!(target_os = "linux");
+    // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
+    // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
+    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed()
+        && rules.is_some();
+    let defer_load = cfg!(target_os = "linux") || fail_closed;
     let initial = if defer_load {
         Url::parse("about:blank").expect("gültige URL")
     } else {
@@ -292,7 +294,6 @@ fn create_page(
     ) {
         Ok(webview) => {
             deny_permission_requests(&webview);
-            let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed();
             install_shields(
                 app,
                 &webview,
@@ -732,6 +733,7 @@ fn install_shields(
         .map(|dir| dir.join("shield-filters"))
         .unwrap_or_else(|_| std::env::temp_dir().join("andromeda-shield-filters"));
     let after = webview.clone();
+    let fallback_load = then_load.clone();
     if let Err(error) = webview.with_webview(move |platform| {
         let view = platform.inner();
         webkit_filter::apply(&view, &store_dir, rules, move |ok| {
@@ -751,6 +753,12 @@ fn install_shields(
         });
     }) {
         eprintln!("Shields konnten nicht installiert werden: {error}");
+        if fail_closed {
+            // Auch ein Fehler beim Zugriff auf die native Webview darf Strikt nicht umgehen.
+            let _ = webview.navigate(blank_url());
+        } else if let Some(url) = fallback_load {
+            let _ = webview.navigate(url);
+        }
     }
 }
 
