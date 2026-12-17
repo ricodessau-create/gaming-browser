@@ -18,7 +18,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [x] Filter-Fehler: Standard bleibt fail-open (Warnung), **Strikt ist fail-closed** (Schritt 10): `webkit_filter::apply` ruft `done(bool)`, `install_shields(..., fail_closed)` navigiert bei Fehler auf `about:blank`. **Pfad nicht live getestet** (Fehler schwer zu erzwingen, z. B. `shield-filters` als Datei statt Ordner anlegen + Strikt einstellen) – beim Testen auch eine Fehlermeldung/Leerseite in der UI erwägen.
 
 **Funktionen**
-- [ ] Downloads: Fortschrittsanzeige, „Datei im Ordner zeigen“, Abbrechen, Nachfrage bei gefährlichen Typen (Grundfunktion + Warnung sind fertig, siehe unten).
+- [ ] Downloads: Fortschrittsanzeige und Abbrechen offen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – nur Linux per WebKit-`WebKitDownload` über FFI oder `received-data`-Signal möglich; Nachfrage bei gefährlichen Typen noch offen). „Im Ordner zeigen“ ist fertig (Schritt 11).
 - [ ] Verlauf-Suche/Datumsgruppen; Lesezeichen-Ordner; Import/Export (HTML). (Adressleisten-Vorschläge sind fertig, siehe Schritt 6.)
 - [ ] Ressourcenmonitor-Panel (deaktiviert), Game-Mode-Durchsetzung (CPU/Netz-Limits, FPS-Overlay), Tab-Sleeping real, Stummschalten wirkt auf echten Ton.
 - [ ] Erweiterungen, Sync, Passwortmanager, Lizenzprüfung (aktuell kein Key-Check).
@@ -117,3 +117,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 17.12. (Schritt 9): `KeyringProvider<B: SecretBackend>` + `KeyringBackend` (keyring-Crate), Migration einer vorhandenen `store.key` in den Schlüsselbund (Datei wird erst nach Rücklesen gelöscht), `default_key(dir)` in der Desktop-App. 3 neue Tests mit Fake-Backend. Achtung: Fällt der Schlüsselbund später aus, nachdem er den Schlüssel hielt, entsteht ein neuer Dateischlüssel und alte Daten sind unlesbar (Host startet dann leer).
 
 - 17.12. (Schritt 10): fail-closed für Shields „Strikt“ (`Host::shields_fail_closed`, `done(bool)` im webkit-filter). clippy/Tests grün, App startet ohne Panik. Windows/macOS-Berechtigungen und -Blocker bewusst NICHT begonnen: ungetesteter Sicherheitscode ohne Testumgebung; auf einer Windows-/macOS-Maschine umsetzen.
+
+- 17.12. (Schritt 11): `Command::RevealDownload{id}` (Rust+TS), `Host::finished_download_name`, `reveal_in_file_manager` in der Desktop-App (Linux `xdg-open <Ordner>`, Windows `explorer /select,`, macOS `open -R`; öffnet nie die Datei; Name wird erneut bereinigt, Datei muss im Download-Ordner liegen). Button nur bei fertigen Downloads. Tests: Host + downloads grün. **Nicht live geprüft** (kein Dateimanager in der Sandbox).

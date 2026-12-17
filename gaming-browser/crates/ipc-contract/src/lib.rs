@@ -58,6 +58,10 @@ pub enum Command {
         title: String,
         success: bool,
     },
+    /// Zeigt die fertige Datei im Dateimanager (öffnet sie nie). Der Pfad kommt nur vom Host.
+    RevealDownload {
+        id: String,
+    },
     RemoveDownload {
         id: String,
     },

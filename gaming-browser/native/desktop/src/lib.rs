@@ -83,6 +83,12 @@ fn apply(app: &AppHandle, command: Command) -> Response {
 fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)>) -> Response {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
+    if let Command::RevealDownload { id } = &command {
+        let name = lock(&state.host).finished_download_name(id);
+        if let (Some(name), Some(dir)) = (name, download_directory(app)) {
+            reveal_in_file_manager(&dir, &name);
+        }
+    }
     if matches!(command, Command::ClearBrowsingData) {
         // Cookies, Cache und lokale Daten der Engine löschen (die Webviews teilen sich den Speicher).
         if let Some(webview) = app.get_webview(UI_LABEL) {
@@ -624,6 +630,30 @@ fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
             true
         }
         _ => true,
+    }
+}
+
+/// Zeigt eine fertige Datei im Dateimanager. Öffnet sie nie; der Name wird noch einmal bereinigt,
+/// und die Datei muss direkt im Download-Ordner liegen.
+fn reveal_in_file_manager(dir: &std::path::Path, file_name: &str) {
+    let safe = downloads::sanitize_file_name(file_name);
+    let path = dir.join(&safe);
+    if safe != file_name || !path.is_file() {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open")
+        .arg("-R")
+        .arg(&path)
+        .spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open").arg(dir).spawn();
+    if let Err(error) = result {
+        eprintln!("Dateimanager konnte nicht geöffnet werden: {error}");
     }
 }
 

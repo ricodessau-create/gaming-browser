@@ -21,6 +21,7 @@ export type Command =
   | { type: "setShieldsLevel"; payload: { level: ShieldsLevel } }
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "clearBrowsingData" }
+  | { type: "revealDownload"; payload: { id: string } }
   | { type: "removeDownload"; payload: { id: string } }
   | { type: "clearDownloads" }
   | { type: "toggleBookmark"; payload: { tabId: string } }
