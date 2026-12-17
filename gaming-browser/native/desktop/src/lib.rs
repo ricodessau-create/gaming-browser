@@ -883,10 +883,40 @@ mod tests {
     #[test]
     fn only_idle_silent_background_tabs_sleep() {
         let limit = Duration::from_secs(600);
-        assert!(should_sleep(Duration::from_secs(600), limit, false, false, false));
-        assert!(!should_sleep(Duration::from_secs(599), limit, false, false, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, true, false, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, false, true, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, false, false, true));
+        assert!(should_sleep(
+            Duration::from_secs(600),
+            limit,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(599),
+            limit,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            true,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
+            true,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
+            false,
+            true
+        ));
     }
 }
