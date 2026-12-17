@@ -26,7 +26,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
 **CI / Qualitätssicherung**
-- [ ] GitHub-Actions-CI nach dem Merge verifizieren: Workflow ist aktiv, aber GitHub hat bislang keine zugehörigen Läufe zurückgemeldet. Rust-Checks auf Linux/Windows/macOS sowie Linux-Tests/Clippy und Frontend-Typecheck/Lint/Build müssen tatsächlich grün sein.
+- [ ] GitHub-Actions-CI vollständig grün bekommen: Rust-Check benötigt vor `cargo check` das gebaute Frontend (`native/desktop/tauri.conf.json` verweist auf `../../dist/desktop`). Workflow wurde entsprechend angepasst; neuer Lauf nach dem letzten Commit steht noch aus.
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
 
@@ -139,3 +139,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 17.12. (Schritt 18): UI zeigt schlafende Tabs mit Mond-Symbol, dezenter Darstellung, Tooltip und zugänglicher Kennzeichnung. Der Rust-/TypeScript-IPC-Vertrag enthält `isSleeping`; die Desktop-Hülle ergänzt den Zustand sowohl nach normalen Host-Befehlen als auch unmittelbar nach dem Einschlafen. Noch nicht auf echter GUI verifiziert.
 
 - 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft jetzt neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab. Game-Mode-Ausnahme bleibt offen.
+
+- 17.12. (Schritt 20): CI korrigiert: Jeder Rust-Matrix-Job installiert Node 24, führt `npm ci` und `npm run build` aus, bevor `cargo check` läuft. Ursache des macOS-Fehlers war `tauri::generate_context!()` mit fehlendem `dist/desktop`. Windows/macOS-Checks waren dadurch ebenfalls gefährdet. Änderung wartet noch auf einen vollständigen CI-Lauf.

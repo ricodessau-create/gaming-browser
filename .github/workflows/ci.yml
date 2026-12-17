@@ -48,6 +48,19 @@ jobs:
             libwebkit2gtk-4.1-dev \
             patchelf
 
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gaming-browser/package-lock.json
+
+      - name: Build Tauri frontend
+        working-directory: gaming-browser
+        run: |
+          npm ci
+          npm run build
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
