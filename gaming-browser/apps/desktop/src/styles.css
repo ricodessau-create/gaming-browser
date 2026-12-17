@@ -1182,3 +1182,11 @@ input:focus-visible {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+.library-list li {
+  flex-wrap: wrap;
+}
+
+.folder-edit {
+  flex-basis: 100%;
+}

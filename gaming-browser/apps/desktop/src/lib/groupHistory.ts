@@ -35,3 +35,18 @@ export function matchesQuery(item: { title: string; url: string }, query: string
   const haystack = `${item.title} ${item.url}`.toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
+
+/** Lesezeichen nach Ordner (alphabetisch), danach „Ohne Ordner“; Reihenfolge innerhalb bleibt erhalten. */
+export function groupByFolder<T extends { folder: string | null }>(items: T[]): Group<T>[] {
+  const named = new Map<string, T[]>();
+  const loose: T[] = [];
+  for (const item of items) {
+    if (item.folder) named.set(item.folder, [...(named.get(item.folder) ?? []), item]);
+    else loose.push(item);
+  }
+  const groups: Group<T>[] = [...named.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "de"))
+    .map(([label, list]) => ({ label, items: list }));
+  if (loose.length > 0) groups.push({ label: groups.length > 0 ? "Ohne Ordner" : "", items: loose });
+  return groups;
+}

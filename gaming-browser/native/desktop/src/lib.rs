@@ -89,6 +89,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
             reveal_in_file_manager(&dir, &name);
         }
     }
+    if matches!(command, Command::ExportBookmarks) {
+        return export_bookmarks(app);
+    }
     if matches!(command, Command::ClearBrowsingData) {
         // Cookies, Cache und lokale Daten der Engine löschen (die Webviews teilen sich den Speicher).
         if let Some(webview) = app.get_webview(UI_LABEL) {
@@ -630,6 +633,29 @@ fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
             true
         }
         _ => true,
+    }
+}
+
+/// Schreibt die Lesezeichen als `bookmarks.html` in den Download-Ordner (nie überschreiben).
+fn export_bookmarks(app: &AppHandle) -> Response {
+    let state = app.state::<AppState>();
+    let html = lock(&state.host).bookmarks_html();
+    let Some(dir) = download_directory(app) else {
+        return Response::Error {
+            message: "Kein Download-Ordner verfügbar".into(),
+        };
+    };
+    let path = downloads::unique_path(&dir, "bookmarks.html");
+    match std::fs::write(&path, html) {
+        Ok(()) => {
+            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                reveal_in_file_manager(&dir, name);
+            }
+            lock(&state.host).handle(Command::GetState)
+        }
+        Err(error) => Response::Error {
+            message: format!("Export fehlgeschlagen: {error}"),
+        },
     }
 }
 

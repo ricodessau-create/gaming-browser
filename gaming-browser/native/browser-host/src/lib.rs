@@ -123,6 +123,11 @@ impl Host {
         self.blocker.webkit_rules(first_party_host)
     }
 
+    /// Alle Lesezeichen als Netscape-HTML.
+    pub fn bookmarks_html(&self) -> String {
+        self.library.export_html()
+    }
+
     /// Dateiname eines fertig geladenen Downloads (für „Im Ordner zeigen“).
     pub fn finished_download_name(&self, id: &str) -> Option<String> {
         self.downloads
@@ -290,10 +295,21 @@ impl Host {
                             id: bookmark.id.clone(),
                             title: bookmark.title.clone(),
                             url: bookmark.url.clone(),
+                            folder: bookmark.folder.clone(),
                         })
                         .collect(),
                 });
             }
+
+            Command::SetBookmarkFolder { id, folder } => {
+                self.library
+                    .set_bookmark_folder(&id, folder.as_deref())
+                    .map_err(|error| error.to_string())?;
+                self.library_changed();
+            }
+
+            // Die Datei schreibt die Desktop-App (kennt den Download-Ordner).
+            Command::ExportBookmarks => {}
 
             Command::RevealDownload { id } => {
                 // Das Anzeigen selbst übernimmt die Desktop-App (kennt den Download-Ordner).

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { groupByDay, matchesQuery, type Group } from "../lib/groupHistory";
+import { groupByDay, groupByFolder, matchesQuery, type Group } from "../lib/groupHistory";
 import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
@@ -228,7 +228,29 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
   const items = isHistory ? filteredHistory : filteredBookmarks;
   const groups: Group<HistoryItem | BookmarkItem>[] = isHistory
     ? groupByDay(filteredHistory, Math.floor(Date.now() / 1000))
-    : [{ label: "", items: filteredBookmarks }];
+    : groupByFolder(filteredBookmarks);
+  const folderNames = [...new Set(bookmarks.map((item) => item.folder).filter((f): f is string => !!f))];
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const exportBookmarks = () => {
+    setExportMessage(null);
+    void sendCommand({ type: "exportBookmarks" })
+      .then((response) =>
+        setExportMessage(
+          response.type === "error" ? response.payload.message : "Als bookmarks.html im Download-Ordner gespeichert."
+        )
+      )
+      .catch(() => setExportMessage("Export fehlgeschlagen."));
+  };
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [folderDraft, setFolderDraft] = useState("");
+  const startFolderEdit = (id: string) => {
+    setEditingId(id);
+    setFolderDraft(bookmarks.find((item) => item.id === id)?.folder ?? "");
+  };
+  const saveFolder = (id: string) => {
+    setEditingId(null);
+    void send({ type: "setBookmarkFolder", payload: { id, folder: folderDraft.trim() === "" ? null : folderDraft } });
+  };
   const hasAny = isHistory ? history.length > 0 : bookmarks.length > 0;
 
   return (
@@ -236,6 +258,11 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       <div className="panel-heading">
         {isHistory ? <History size={16} /> : <Bookmark size={16} />}
         <strong>{isHistory ? "Verlauf" : "Lesezeichen"}</strong>
+        {!isHistory && bookmarks.length > 0 && (
+          <button className="panel-button" onClick={exportBookmarks}>
+            <Download size={13} /> HTML-Export
+          </button>
+        )}
         {isHistory && history.length > 0 && (
           <button className="panel-button" onClick={() => void send({ type: "clearHistory" })}>
             <Trash2 size={13} /> Leeren
@@ -245,6 +272,7 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       {state.privateMode && isHistory && (
         <small>Privatmodus aktiv: neue Seiten werden nicht im Verlauf gespeichert.</small>
       )}
+      {exportMessage && <small role="status">{exportMessage}</small>}
       {hasAny && (
         <input
           className="library-search"
@@ -274,6 +302,16 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
               <span className="library-title">{item.title}</span>
               <span className="library-url">{item.url}</span>
             </button>
+            {!isHistory && (
+              <button
+                className="library-remove"
+                aria-label="In Ordner legen"
+                title={`Ordner${folderNames.length ? ` (vorhanden: ${folderNames.join(", ")})` : ""}`}
+                onClick={() => startFolderEdit(item.id)}
+              >
+                <FolderOpen size={14} />
+              </button>
+            )}
             <button
               className="library-remove"
               aria-label="Entfernen"
@@ -287,11 +325,36 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
             >
               <X size={14} />
             </button>
+            {editingId === item.id && (
+              <form
+                className="folder-edit"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveFolder(item.id);
+                }}
+              >
+                <input
+                  className="library-search"
+                  list="bookmark-folders"
+                  autoFocus
+                  maxLength={60}
+                  placeholder="Ordnername (leer = ohne Ordner)"
+                  value={folderDraft}
+                  onChange={(event) => setFolderDraft(event.target.value)}
+                  onKeyDown={(event) => event.key === "Escape" && setEditingId(null)}
+                />
+              </form>
+            )}
           </li>
         ))}
       </ul>
       </div>
       ))}
+      <datalist id="bookmark-folders">
+        {folderNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
     </div>
   );
 }
