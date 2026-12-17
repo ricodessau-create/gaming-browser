@@ -1204,3 +1204,9 @@ input:focus-visible {
 .panel-button {
   white-space: nowrap;
 }
+
+
+.tab-muted-icon {
+  flex: 0 0 auto;
+  color: #ffb86b;
+}
