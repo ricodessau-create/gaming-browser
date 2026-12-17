@@ -19,20 +19,21 @@ thread_local! {
 struct Pending {
     manager: *mut ffi::WebKitUserContentManager,
     id: String,
-    done: Box<dyn FnOnce()>,
+    done: Box<dyn FnOnce(bool)>,
 }
 
 /// Ersetzt alle Filter der Webview durch `rules = (Kennung, JSON)` bzw. entfernt sie bei `None`.
-/// `done` wird im Hauptthread aufgerufen, sobald der Filter wirksam ist (auch bei Fehlern, dann
-/// ohne Filter – der Aufrufer darf dann weiter laden, die Seite ist aber ungefiltert).
+/// `done(true)` wird im Hauptthread aufgerufen, sobald der Filter wirksam ist (bzw. wenn keine
+/// Regeln gewünscht sind). `done(false)` heißt: Filter konnte nicht installiert werden, die Seite
+/// wäre ungefiltert – der Aufrufer entscheidet, ob er trotzdem lädt (fail-open) oder nicht.
 pub fn apply(
     view: &WebView,
     store_dir: &Path,
     rules: Option<(String, String)>,
-    done: impl FnOnce() + 'static,
+    done: impl FnOnce(bool) + 'static,
 ) {
     let Some(manager) = view.user_content_manager() else {
-        done();
+        done(rules.is_none());
         return;
     };
     let manager_ptr: *mut ffi::WebKitUserContentManager = manager.to_glib_none().0;
@@ -41,14 +42,14 @@ pub fn apply(
     unsafe { ffi::webkit_user_content_manager_remove_all_filters(manager_ptr) };
 
     let Some((id, json)) = rules else {
-        done();
+        done(true);
         return;
     };
 
     if let Some(filter) = FILTERS.with(|f| f.borrow().get(&id).copied()) {
         // SAFETY: Filter wurde mit eigener Referenz im Cache gehalten.
         unsafe { ffi::webkit_user_content_manager_add_filter(manager_ptr, filter) };
-        done();
+        done(true);
         return;
     }
 
@@ -64,11 +65,11 @@ pub fn apply(
         *store
     });
     let Ok(c_id) = CString::new(id.clone()) else {
-        done();
+        done(false);
         return;
     };
     if store.is_null() {
-        done();
+        done(false);
         return;
     }
 
@@ -105,12 +106,13 @@ unsafe extern "C" fn on_saved(
     let filter = unsafe {
         ffi::webkit_user_content_filter_store_save_finish(source.cast(), result.cast(), &mut error)
     };
+    let ok = !filter.is_null();
     if filter.is_null() {
         if !error.is_null() {
             // SAFETY: Fehler gehört uns und wird freigegeben.
             unsafe { glib::ffi::g_error_free(error) };
         }
-        eprintln!("Shields: Filter konnte nicht geladen werden – Seite bleibt ungefiltert");
+        eprintln!("Shields: Filter konnte nicht geladen werden");
     } else {
         // SAFETY: Manager ist durch unsere Referenz noch gültig; Filter-Referenz geht in den Cache.
         unsafe { ffi::webkit_user_content_manager_add_filter(pending.manager, filter) };
@@ -120,5 +122,5 @@ unsafe extern "C" fn on_saved(
     }
     // SAFETY: gibt die in `apply` genommene Referenz frei.
     unsafe { glib::gobject_ffi::g_object_unref(pending.manager.cast()) };
-    (pending.done)();
+    (pending.done)(ok);
 }

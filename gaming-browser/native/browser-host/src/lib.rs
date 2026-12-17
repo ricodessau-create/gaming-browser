@@ -123,6 +123,11 @@ impl Host {
         self.blocker.webkit_rules(first_party_host)
     }
 
+    /// Im Modus „Strikt“ darf eine Seite nicht ungefiltert laden, wenn der Filter fehlschlägt.
+    pub fn shields_fail_closed(&self) -> bool {
+        self.blocker.level() == network_engine::ShieldsLevel::Strict
+    }
+
     pub fn handle(&mut self, command: Command) -> Response {
         match self.apply(command) {
             Ok(response) => response,

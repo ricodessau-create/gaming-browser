@@ -15,7 +15,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – nur Linux ist fertig.
 - [ ] Shields-Zähler „blockiert“ (bleibt 0, WebKit meldet keine Treffer): z. B. Content-Rule `notify`/Skript-Hook.
 - [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker, große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
-- [ ] Filter-Fehler: aktuell „fail-open“ (Seite lädt ungefiltert, nur Warnung) – überlegen, ob für Strikt „fail-closed“ gelten soll.
+- [x] Filter-Fehler: Standard bleibt fail-open (Warnung), **Strikt ist fail-closed** (Schritt 10): `webkit_filter::apply` ruft `done(bool)`, `install_shields(..., fail_closed)` navigiert bei Fehler auf `about:blank`. **Pfad nicht live getestet** (Fehler schwer zu erzwingen, z. B. `shield-filters` als Datei statt Ordner anlegen + Strikt einstellen) – beim Testen auch eine Fehlermeldung/Leerseite in der UI erwägen.
 
 **Funktionen**
 - [ ] Downloads: Fortschrittsanzeige, „Datei im Ordner zeigen“, Abbrechen, Nachfrage bei gefährlichen Typen (Grundfunktion + Warnung sind fertig, siehe unten).
@@ -115,3 +115,5 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - 16.12. (Schritt 8): Neue Crate `crates/secure-store` (`seal`/`open`, `KeyProvider`, `FileKeyProvider` → `<AppData>/store.key`). `session_manager::{save,load}_with_key`, `Library::{save,load}_with_key`, `Host::with_key`. Desktop-App: kann der Schlüssel nicht erzeugt werden, wird NICHTS gespeichert (kein Klartext-Fallback). Live geprüft: `session.json` beginnt mit `ANDV1`, keine URL im Klartext. Tests: 5 in secure-store + 1 im Host.
 
 - 17.12. (Schritt 9): `KeyringProvider<B: SecretBackend>` + `KeyringBackend` (keyring-Crate), Migration einer vorhandenen `store.key` in den Schlüsselbund (Datei wird erst nach Rücklesen gelöscht), `default_key(dir)` in der Desktop-App. 3 neue Tests mit Fake-Backend. Achtung: Fällt der Schlüsselbund später aus, nachdem er den Schlüssel hielt, entsteht ein neuer Dateischlüssel und alte Daten sind unlesbar (Host startet dann leer).
+
+- 17.12. (Schritt 10): fail-closed für Shields „Strikt“ (`Host::shields_fail_closed`, `done(bool)` im webkit-filter). clippy/Tests grün, App startet ohne Panik. Windows/macOS-Berechtigungen und -Blocker bewusst NICHT begonnen: ungetesteter Sicherheitscode ohne Testumgebung; auf einer Windows-/macOS-Maschine umsetzen.
