@@ -68,6 +68,7 @@ version = "0.1.0"
 dependencies = [
  "browser-host",
  "downloads",
+ "game-engine",
  "ipc-contract",
  "licensing",
  "network-engine",
