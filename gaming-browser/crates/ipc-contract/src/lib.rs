@@ -5,6 +5,7 @@
 //! Tab-IDs werden als Strings übertragen. Die Typen in
 //! `apps/desktop/src/bridge/contract.ts` spiegeln diese Datei.
 
+use network_engine::{PrivacyPolicy, PrivacySettings, SitePrivacyOverrides};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +128,14 @@ pub enum Command {
     SetPrivateMode {
         enabled: bool,
     },
+    GetPrivacyPolicy,
+    SetGlobalPrivacySettings {
+        settings: PrivacySettings,
+    },
+    SetSitePrivacyOverrides {
+        url: String,
+        overrides: Option<SitePrivacyOverrides>,
+    },
     /// Eine Netzwerkanfrage einer Seite bewerten (Werbe-/Tracker-Blocker).
     EvaluateRequest {
         url: String,
@@ -228,6 +237,7 @@ pub struct StateDto {
 )]
 pub enum Response {
     State(StateDto),
+    PrivacyPolicy(PrivacyPolicy),
     Suggestions {
         items: Vec<SuggestionDto>,
     },
