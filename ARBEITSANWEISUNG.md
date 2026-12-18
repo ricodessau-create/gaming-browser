@@ -1,38 +1,56 @@
 # Arbeitsanweisung für die nächste KI / den nächsten Entwickler
 
-Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeitsbranch `claude/andromeda-core`, NIE direkt auf `main`).
-Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
-Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
+Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, aktueller Arbeitsbranch `work/andromeda-tab-sleep-ui`; Änderungen nicht ungeprüft nach main übernehmen).
+Nutzer: Deutsch. **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
+Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **Noch zu tun** aufführen.
 
-## ⚠️ Noch zu erledigen (Stand: 18.12.2026, nach Schritt 26)
+## Aktueller Stand (18.12.2026)
 
-Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
+- [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks.
+- [x] Tab-Sleeping mit Ausnahmen für aktive, angeheftete, Audio- und Spieleseiten.
+- [x] Stumm-, Schlaf- und Pin-Indikatoren unabhängig kombinierbar.
+- [x] Berechtigungsanfragen werden auf Windows, macOS und Linux aktuell pauschal abgelehnt.
+- [x] Linux-Shields mit WebKit-Content-Filter und Fail-closed-Verhalten für Strikt.
+- [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
+- [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
+- [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
+- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Ubuntu, Windows und macOS erfolgreich.
 
-**Sicherheit & Datenschutz**
-- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen: Nach dem ersten Start darf `store.key` nicht mehr existieren; Verhalten bei nicht verfügbarem Schlüsselbund prüfen.
-- [x] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) plattformübergreifend über Tauri `on_permission_request` (Windows/WebView2, macOS/WKUIDelegate, Linux/WebKitGTK); jede Anfrage wird explizit abgelehnt.
-- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – bisher nur Linux fertig.
-- [ ] Shields-Zähler „blockiert“ (echte Trefferzählung fehlt; WebKit liefert keine Trefferdaten).
-- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker sowie große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
-- [ ] Fail-closed-Pfad für Shields „Strikt“ live testen (Fehler gezielt auslösen, z. B. `shield-filters` als Datei statt Ordner anlegen); UI-Fehlermeldung/Leerseite bewerten.
+## Noch zu erledigen – Priorität
 
-**Funktionen**
-- [ ] Downloads: Fortschrittsanzeige und Abbrechen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – Linux ggf. über WebKit-FFI/`received-data`; Windows/macOS-Lösung untersuchen). Nachfrage bei gefährlichen Typen prüfen.
-- [ ] Echte verschachtelte Lesezeichen-Ordner; HTML-Import flacht derzeit auf den innersten Namen ab.
-- [ ] Ressourcenmonitor-Panel (derzeit deaktiviert).
+### Datenschutz, Berechtigungen und Inhaltskontrolle
+- [ ] Versioniertes Policy-Datenmodell mit sicheren Standardwerten und verschlüsselter Speicherung für globale Einstellungen und Website-Ausnahmen.
+- [ ] Einstellungsregler über typisierte IPC-Befehle anbinden; keine rein optischen Schalter.
+- [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
+- [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
+- [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
+- [ ] Privatmodus darf keine dauerhaften Policy-Änderungen speichern.
+- [ ] Native Tracker-/Werbefilter auf Windows (WebView2) und macOS (WKWebView) implementieren; Linux weiter pflegen.
+- [ ] Werbe- und Trackerfilter trennen, EasyList/EasyPrivacy sicher laden, versionieren und aktualisieren.
+- [ ] Kosmetische Filter und Cookie-Banner-Regeln ergänzen.
+- [ ] YouTube-spezifische Filter entwickeln und Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe regressionsprüfen. Keine pauschale Sperre von Hosts, die auch Videowiedergabe liefern; keine 100-Prozent-Garantie behaupten.
+- [ ] Shields-Trefferzähler echt implementieren; keine erfundenen Zähler.
+- [ ] Fingerprinting-Schutz messbar umsetzen.
+- [ ] Fail-closed-Pfad für Strikt live testen und UI-Fehlerkommunikation bewerten.
+- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen; Fallback- und Fehlerverhalten prüfen.
+
+### Weitere Funktionen
+- [ ] Downloads: Fortschrittsanzeige und Abbrechen; native Möglichkeiten je Plattform untersuchen.
+- [ ] Echte verschachtelte Lesezeichen-Ordner.
+- [ ] Ressourcenmonitor-Panel.
 - [ ] Game-Mode-Durchsetzung (CPU-/Netzwerk-Limits, FPS-Overlay).
-- [ ] Tab-Sleeping und Stummschalten für **Windows/macOS** (WebView2 `IsMuted` / WKWebView-Äquivalent und Audio-Erkennung; derzeit nur Linux).
-- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung (derzeit kein Key-Check).
+- [ ] Tab-Sleeping und Stummschalten für Windows/macOS.
+- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung.
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
-**CI / Qualitätssicherung**
-- [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks: Commit `d866ebb` wurde auf Frontend, Windows, macOS und Ubuntu vollständig erfolgreich geprüft. Der neue Tab-Sleeping-Commit und diese Dokumentationsänderung benötigen noch ihren eigenen CI-Lauf.
+### Qualitätssicherung
+- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern.
+- [ ] CI auf Ubuntu, Windows und macOS grün halten.
+- [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
 
-**Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
+**Wichtig:** Tauri `on_permission_request` lehnt aktuell jede Anfrage ab. Das ist nur ein sicherer Zwischenstand und muss durch die konfigurierbare Policy-Verwaltung ersetzt werden. Bereits gespeicherte Berechtigungsentscheidungen können laut Tauri außerhalb dieses Handlers liegen und müssen separat getestet werden.
 
-**Git:** PR #2 wurde am 16.12. auf ausdrückliche Anweisung von Rico nach `main` gemergt (`ef5c2e0`). **Standing-Anweisung von Rico (16.12.): Änderungen immer sofort nach `main` mergen** – nach jedem Schritt: auf `claude/andromeda-core` committen/pushen, PR gegen `main` anlegen (`gh api repos/ricodessau-create/gaming-browser/pulls`) und direkt mergen (`PUT .../pulls/<nr>/merge`, merge_method=merge). Danach `git pull origin main` bzw. Branch auf `main` aktualisieren. PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
-
-Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
+**YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
@@ -215,3 +233,14 @@ API-Referenzen:
 - [x] Die zusätzlichen Strikt-Regeln ersetzen die bestehenden Standardregeln nicht.
 - [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Rust/Ubuntu, Rust/Windows und Rust/macOS erfolgreich.
 - [ ] Native Filteradapter für Windows und macOS implementieren; dieser Test deckt nur die gemeinsame Regelgenerierung ab.
+
+
+## Schritt 29 – Nutzerkonfigurierbare Datenschutz- und Inhaltskontrolle (18.12.2026)
+
+- [x] Verbindliches Produktkonzept in `PRIVACY-UND-INHALTSKONTROLLE.md` angelegt.
+- [x] Anforderungen für globale Schieberegler und Website-Ausnahmen festgehalten: JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC, Fingerprinting, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads.
+- [x] Schutzprofile Aus/Standard/Strikt/Benutzerdefiniert und sichere Standardwerte festgelegt.
+- [x] Werbe-/Trackerfilter, EasyList/EasyPrivacy, kosmetische Regeln und Cookie-Banner-Regeln als getrennte Arbeitspakete festgelegt.
+- [x] YouTube als ausdrückliches Regressionstestziel aufgenommen; gemeinsame Video-/Werbehosts dürfen nicht pauschal blockiert werden.
+- [ ] Policy-Modell, verschlüsselte Persistenz, IPC und echte native Durchsetzung implementieren. Konzeptdatei ist noch keine implementierte Funktion.
+- [ ] Plattformadapter, Filterlistenaktualisierung und YouTube-Tests umsetzen.
