@@ -257,3 +257,15 @@ API-Referenzen:
 - [ ] Policy in browser-host, verschlüsselte Persistenz, typisierte IPC-Kommandos und UI-Regler integrieren.
 - [ ] Native Plattformadapter müssen jede sichtbare Einstellung tatsächlich durchsetzen; bis dahin keine UI-Freigabe vortäuschen.
 - [ ] CI für die beiden Policy-Commits abwarten und eventuelle Format-/Clippy-/Testfehler korrigieren.
+
+
+## Schritt 31 – Verschlüsselte Speicherung der Privacy-Policy (18.12.2026)
+
+- [x] Browser-Host lädt die globale Privacy-Policy und Website-Ausnahmen aus `privacy.json` neben der Sitzung.
+- [x] Änderungen an globalen Einstellungen und Origin-Ausnahmen können über typisierte Host-Methoden gesetzt werden.
+- [x] Speicherung nutzt den vorhandenen ChaCha20-Poly1305-Schlüssel und das atomare Schreiben mit Besitzerrechten; ohne Schlüssel (Testmodus) bleibt die Ablage unverschlüsselt.
+- [x] Im Privatmodus werden Änderungen an der Policy nicht auf die Festplatte geschrieben.
+- [x] Regressionstest prüft den `ANDV1`-Verschlüsselungsheader, dass der Website-Host nicht im Chiffrat lesbar ist und dass die Policy korrekt wiederhergestellt wird.
+- [ ] IPC-Kommandos und TypeScript-Vertrag ergänzen, damit die Oberfläche die Policy lesen und ändern kann.
+- [ ] Native Webview-Adapter müssen die Einstellungen durchsetzen; bis dahin keine UI-Regler als funktionsfähig ausgeben.
+- [ ] CI für diesen Schritt abwarten.
