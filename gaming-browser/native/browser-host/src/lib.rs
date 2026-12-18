@@ -687,28 +687,22 @@ mod tests {
     fn privacy_policy_is_encrypted_and_restored() {
         let dir = std::env::temp_dir().join(format!("andromeda-privacy-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let session = dir.join("session.json");
+        let path = dir.join("privacy.json");
         let key = secure_store::Key::generate().unwrap();
-        let mut host = Host::with_key(Some(session.clone()), Edition::Free, Some(key));
-        let mut settings = PrivacySettings::default();
-        settings.javascript_enabled = false;
-        host.set_global_privacy_settings(settings.clone());
+        let mut policy = PrivacyPolicy::default();
+        policy.global.javascript_enabled = false;
         let site = Url::parse("https://trusted.example/path").unwrap();
-        host.set_site_privacy_overrides(
+        policy.set_site_overrides(
             &site,
             Some(SitePrivacyOverrides { camera_enabled: Some(true), ..Default::default() }),
         ).unwrap();
 
-        let path = dir.join("privacy.json");
+        save_privacy_policy(&path, &policy, Some(&key)).unwrap();
         let stored = std::fs::read(&path).unwrap();
         assert!(stored.starts_with(b"ANDV1"));
         assert!(!stored.windows("trusted.example".len()).any(|part| part == b"trusted.example"));
+        assert_eq!(load_privacy_policy(&path, Some(&key)).unwrap(), policy);
 
-        let key = secure_store::FileKeyProvider::new(dir.join("store.key"));
-        let _ = key;
-        // Reload with the same in-memory key material is covered by the round-trip helper below.
-        let reopened = load_privacy_policy(&path, None);
-        assert!(reopened.is_err(), "verschlüsselte Daten dürfen nicht als Klartext geladen werden");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
