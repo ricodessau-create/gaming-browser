@@ -269,3 +269,13 @@ API-Referenzen:
 - [ ] IPC-Kommandos und TypeScript-Vertrag ergänzen, damit die Oberfläche die Policy lesen und ändern kann.
 - [ ] Native Webview-Adapter müssen die Einstellungen durchsetzen; bis dahin keine UI-Regler als funktionsfähig ausgeben.
 - [ ] CI für diesen Schritt abwarten.
+
+
+## Schritt 32 – Privacy-Policy über IPC erreichbar (18.12.2026)
+
+- [x] IPC-Vertrag um `getPrivacyPolicy`, `setGlobalPrivacySettings` und `setSitePrivacyOverrides` erweitert.
+- [x] Antwort liefert die vollständige gespeicherte Policy einschließlich globaler Werte und Origin-Ausnahmen.
+- [x] Website-Ausnahmen werden im Host erneut als HTTP(S)-URL validiert; ungültige Adressen werden abgelehnt.
+- [x] TypeScript-Vertrag um passende Privacy-Typen und Commands erweitert.
+- [ ] Oberfläche muss die Commands nutzen; native Durchsetzung bleibt separat erforderlich.
+- [ ] CI für diesen Schritt abwarten.
