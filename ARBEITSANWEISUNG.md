@@ -4,7 +4,7 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeits
 Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
 
-## ⚠️ Noch zu erledigen (Stand: 17.12.2026, nach Schritt 19)
+## ⚠️ Noch zu erledigen (Stand: 18.12.2026, nach Schritt 26)
 
 Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 
@@ -26,7 +26,7 @@ Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
 **CI / Qualitätssicherung**
-- [ ] GitHub-Actions-CI vollständig grün bekommen: Rust-Check benötigt vor `cargo check` das gebaute Frontend (`native/desktop/tauri.conf.json` verweist auf `../../dist/desktop`). Workflow wurde entsprechend angepasst; neuer Lauf nach dem letzten Commit steht noch aus.
+- [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks: Commit `d866ebb` wurde auf Frontend, Windows, macOS und Ubuntu vollständig erfolgreich geprüft. Der neue Tab-Sleeping-Commit und diese Dokumentationsänderung benötigen noch ihren eigenen CI-Lauf.
 
 **Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
 
@@ -138,7 +138,7 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 
 - 17.12. (Schritt 18): UI zeigt schlafende Tabs mit Mond-Symbol, dezenter Darstellung, Tooltip und zugänglicher Kennzeichnung. Der Rust-/TypeScript-IPC-Vertrag enthält `isSleeping`; die Desktop-Hülle ergänzt den Zustand sowohl nach normalen Host-Befehlen als auch unmittelbar nach dem Einschlafen. Noch nicht auf echter GUI verifiziert.
 
-- 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft jetzt neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab. Game-Mode-Ausnahme bleibt offen.
+- 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab.
 
 - 17.12. (Schritt 20): CI korrigiert: Jeder Rust-Matrix-Job installiert Node 24, führt `npm ci` und `npm run build` aus, bevor `cargo check` läuft. Ursache des macOS-Fehlers war `tauri::generate_context!()` mit fehlendem `dist/desktop`. Windows/macOS-Checks waren dadurch ebenfalls gefährdet. Änderung wartet noch auf einen vollständigen CI-Lauf.
 
@@ -180,3 +180,12 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Der Handler lehnt alle von Tauri gemeldeten Web-Berechtigungsanfragen ab; keine Webseite kann Kamera, Mikrofon, Standort oder Benachrichtigungen über diese Anfrage-API freischalten.
 - Hinweis: Bereits dauerhaft gespeicherte Berechtigungsentscheidungen in einem Webview-Profil werden laut Tauri nicht erneut an den Handler gemeldet. Die Profile müssen deshalb zusätzlich ohne persistente Freigaben getestet werden.
 - CI-Korrektur: Nach Entfernen von `thiserror` aus `network-engine` wurde der Eintrag auch aus `Cargo.lock` entfernt, damit `cargo check --locked` reproduzierbar bleibt.
+
+
+## Schritt 26 – Spieleseiten vom Tab-Sleeping ausnehmen (18.12.2026)
+
+- [x] Der Sleeping-Entscheider erkennt Spieleseiten mit derselben zentralen `game_engine::is_game_site`-Erkennung, die auch den automatischen Game Mode steuert.
+- [x] Erkannte Spieleseiten bleiben auch als inaktive Hintergrund-Tabs geladen; normale Tabs behalten das bisherige 10-Minuten-Verhalten.
+- [x] Unit-Test ergänzt: Ein ansonsten schlafberechtigter Tab wird bei gesetztem Game-Tab-Merkmal nicht geschlossen.
+- [ ] CI für den neuen Commit vollständig abwarten.
+- [ ] Live-Test mit einer erkannten Spieleseite und einem normalen Hintergrund-Tab durchführen.
