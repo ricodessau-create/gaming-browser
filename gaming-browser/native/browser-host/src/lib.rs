@@ -187,6 +187,22 @@ impl Host {
         match command {
             Command::GetState => return Ok(self.snapshot()),
 
+            Command::GetPrivacyPolicy => {
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
+
+            Command::SetGlobalPrivacySettings { settings } => {
+                self.set_global_privacy_settings(settings);
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
+
+            Command::SetSitePrivacyOverrides { url, overrides } => {
+                let url = Url::parse(&url)
+                    .map_err(|error| format!("Ungültige Website-Adresse: {error}"))?;
+                self.set_site_privacy_overrides(&url, overrides)?;
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
+
             Command::EvaluateRequest {
                 url,
                 source_url,
