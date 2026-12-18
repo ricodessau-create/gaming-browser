@@ -13,8 +13,8 @@ use library::Library;
 use licensing::{Edition, Feature};
 use network_engine::{
     BlockReason, ContentBlocker, NavTarget, PrivacyPolicy, PrivacySettings, ResourceType,
-    SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict,
-    resolve_input, strip_tracking_params, upgrade_to_https,
+    SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict, resolve_input,
+    strip_tracking_params, upgrade_to_https,
 };
 use url::Url;
 use uuid::Uuid;
@@ -692,15 +692,24 @@ mod tests {
         let mut policy = PrivacyPolicy::default();
         policy.global.javascript_enabled = false;
         let site = Url::parse("https://trusted.example/path").unwrap();
-        policy.set_site_overrides(
-            &site,
-            Some(SitePrivacyOverrides { camera_enabled: Some(true), ..Default::default() }),
-        ).unwrap();
+        policy
+            .set_site_overrides(
+                &site,
+                Some(SitePrivacyOverrides {
+                    camera_enabled: Some(true),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
 
         save_privacy_policy(&path, &policy, Some(&key)).unwrap();
         let stored = std::fs::read(&path).unwrap();
         assert!(stored.starts_with(b"ANDV1"));
-        assert!(!stored.windows("trusted.example".len()).any(|part| part == b"trusted.example"));
+        assert!(
+            !stored
+                .windows("trusted.example".len())
+                .any(|part| part == b"trusted.example")
+        );
         assert_eq!(load_privacy_policy(&path, Some(&key)).unwrap(), policy);
 
         std::fs::remove_dir_all(dir).unwrap();
