@@ -130,7 +130,8 @@ impl PrivacyPolicy {
         url: &Url,
         overrides: Option<SitePrivacyOverrides>,
     ) -> Result<String, &'static str> {
-        let origin = http_origin(url).ok_or("Nur HTTP- und HTTPS-Websites können Ausnahmen erhalten")?;
+        let origin =
+            http_origin(url).ok_or("Nur HTTP- und HTTPS-Websites können Ausnahmen erhalten")?;
         match overrides {
             Some(value) if value != SitePrivacyOverrides::default() => {
                 self.sites.insert(origin.clone(), value);
@@ -193,9 +194,11 @@ mod tests {
         assert!(effective.camera_enabled);
         assert!(!effective.microphone_enabled);
         assert!(!effective.location_enabled);
-        assert!(policy
-            .settings_for(&url("https://other.example/"))
-            .javascript_enabled);
+        assert!(
+            policy
+                .settings_for(&url("https://other.example/"))
+                .javascript_enabled
+        );
     }
 
     #[test]
@@ -212,15 +215,21 @@ mod tests {
             )
             .unwrap();
 
-        assert!(!policy
-            .settings_for(&url("http://example.test:8080/b?x=1"))
-            .images_enabled);
-        assert!(policy
-            .settings_for(&url("https://example.test:8080/b"))
-            .images_enabled);
-        assert!(policy
-            .settings_for(&url("http://example.test/b"))
-            .images_enabled);
+        assert!(
+            !policy
+                .settings_for(&url("http://example.test:8080/b?x=1"))
+                .images_enabled
+        );
+        assert!(
+            policy
+                .settings_for(&url("https://example.test:8080/b"))
+                .images_enabled
+        );
+        assert!(
+            policy
+                .settings_for(&url("http://example.test/b"))
+                .images_enabled
+        );
     }
 
     #[test]
@@ -244,11 +253,13 @@ mod tests {
     #[test]
     fn non_web_schemes_cannot_receive_site_exceptions() {
         let mut policy = PrivacyPolicy::default();
-        assert!(policy
-            .set_site_overrides(
-                &url("file:///tmp/test.html"),
-                Some(SitePrivacyOverrides::default())
-            )
-            .is_err());
+        assert!(
+            policy
+                .set_site_overrides(
+                    &url("file:///tmp/test.html"),
+                    Some(SitePrivacyOverrides::default())
+                )
+                .is_err()
+        );
     }
 }
