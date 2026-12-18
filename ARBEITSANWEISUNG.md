@@ -19,8 +19,8 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 ## Noch zu erledigen – Priorität
 
 ### Datenschutz, Berechtigungen und Inhaltskontrolle
-- [ ] Versioniertes Policy-Datenmodell mit sicheren Standardwerten und verschlüsselter Speicherung für globale Einstellungen und Website-Ausnahmen.
-- [ ] Einstellungsregler über typisierte IPC-Befehle anbinden; keine rein optischen Schalter.
+- [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
+- [ ] Einstellungsregler über typisierte IPC-Befehle anbinden; keine rein optischen Schalter. Das Modell ist noch nicht mit Host, IPC oder UI verbunden.
 - [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
 - [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
 - [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
@@ -244,3 +244,16 @@ API-Referenzen:
 - [x] YouTube als ausdrückliches Regressionstestziel aufgenommen; gemeinsame Video-/Werbehosts dürfen nicht pauschal blockiert werden.
 - [ ] Policy-Modell, verschlüsselte Persistenz, IPC und echte native Durchsetzung implementieren. Konzeptdatei ist noch keine implementierte Funktion.
 - [ ] Plattformadapter, Filterlistenaktualisierung und YouTube-Tests umsetzen.
+
+
+## Schritt 30 – Grundmodell für nutzerkonfigurierbare Privacy-Policies (18.12.2026)
+
+- [x] Neue Datei `gaming-browser/crates/network-engine/src/privacy.rs` mit typisierten globalen Einstellungen angelegt.
+- [x] Sichere Defaults definiert: Drittanbieter-Cookies, Pop-ups, Autoplay, Zwischenablage, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads standardmäßig aus; Werbung/Tracker-Schutz und Fingerprinting-Schutz standardmäßig an.
+- [x] Origin-basierte Website-Ausnahmen umgesetzt (Schema, Host und Port; Pfad/Query spielen keine Rolle).
+- [x] Effektive Einstellungen werden feldweise aus globaler Vorgabe und expliziten Website-Ausnahmen aufgelöst.
+- [x] Entfernen einer Website-Ausnahme stellt die globale Vorgabe wieder her; nicht-HTTP(S)-URLs können keine Ausnahme erhalten.
+- [x] Fünf Unit-Tests für Defaults, selektive Overrides, Origin-Abgrenzung, Widerruf und ungültige Schemes ergänzt.
+- [ ] Policy in browser-host, verschlüsselte Persistenz, typisierte IPC-Kommandos und UI-Regler integrieren.
+- [ ] Native Plattformadapter müssen jede sichtbare Einstellung tatsächlich durchsetzen; bis dahin keine UI-Freigabe vortäuschen.
+- [ ] CI für die beiden Policy-Commits abwarten und eventuelle Format-/Clippy-/Testfehler korrigieren.
