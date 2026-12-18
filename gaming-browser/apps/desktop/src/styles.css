@@ -1210,3 +1210,41 @@ input:focus-visible {
   flex: 0 0 auto;
   color: #ffb86b;
 }
+
+
+/* Datenschutzrichtlinie: einzeln bedienbare, auch auf schmalen Panels lesbare Optionen. */
+.privacy-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.privacy-control-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.privacy-control {
+  align-items: center;
+}
+.privacy-control > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.privacy-control > span strong {
+  color: #e8eaf6;
+  font-size: 12px;
+}
+.privacy-control > span small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.privacy-control .toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
