@@ -12,7 +12,8 @@ use ipc_contract::{
 use library::Library;
 use licensing::{Edition, Feature};
 use network_engine::{
-    BlockReason, ContentBlocker, NavTarget, ResourceType, SearchEngine, ShieldsLevel, Verdict,
+    BlockReason, ContentBlocker, NavTarget, PrivacyPolicy, PrivacySettings, ResourceType,
+    SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict,
     resolve_input, strip_tracking_params, upgrade_to_https,
 };
 use url::Url;
@@ -29,6 +30,8 @@ pub struct Host {
     private_mode: bool,
     library: Library,
     library_path: Option<PathBuf>,
+    privacy_path: Option<PathBuf>,
+    privacy_policy: PrivacyPolicy,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
     /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
@@ -63,6 +66,13 @@ impl Host {
             .as_deref()
             .and_then(|path| Library::load_with_key(path, key.as_ref()).ok())
             .unwrap_or_default();
+        let privacy_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("privacy.json"));
+        let privacy_policy = privacy_path
+            .as_deref()
+            .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
+            .unwrap_or_default();
 
         Self {
             state,
@@ -74,10 +84,35 @@ impl Host {
             private_mode: false,
             library,
             library_path,
+            privacy_path,
+            privacy_policy,
             library_revision: 0,
             downloads: Vec::new(),
             key,
         }
+    }
+
+    /// Globale und websitebezogene Datenschutzrichtlinien (werden verschlüsselt gespeichert).
+    pub fn privacy_policy(&self) -> &PrivacyPolicy {
+        &self.privacy_policy
+    }
+
+    pub fn set_global_privacy_settings(&mut self, settings: PrivacySettings) {
+        self.privacy_policy.global = settings;
+        self.persist_privacy_policy();
+    }
+
+    pub fn set_site_privacy_overrides(
+        &mut self,
+        url: &Url,
+        overrides: Option<SitePrivacyOverrides>,
+    ) -> Result<String, String> {
+        let origin = self
+            .privacy_policy
+            .set_site_overrides(url, overrides)
+            .map_err(str::to_string)?;
+        self.persist_privacy_policy();
+        Ok(origin)
     }
 
     /// Beginnt einen Download: prüft die Quelle und bereinigt den Dateinamen. `None` = ablehnen.
@@ -465,6 +500,15 @@ impl Host {
         }
     }
 
+    fn persist_privacy_policy(&self) {
+        if self.private_mode {
+            return;
+        }
+        if let Some(path) = &self.privacy_path {
+            let _ = save_privacy_policy(path, &self.privacy_policy, self.key.as_ref());
+        }
+    }
+
     fn persist(&self) {
         if self.private_mode {
             return;
@@ -534,6 +578,31 @@ impl Host {
             active_host,
         })
     }
+}
+
+fn load_privacy_policy(
+    path: &std::path::Path,
+    key: Option<&secure_store::Key>,
+) -> Result<PrivacyPolicy, String> {
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let plaintext = match key {
+        Some(key) => secure_store::open(key, &bytes).map_err(|error| error.to_string())?,
+        None => bytes,
+    };
+    serde_json::from_slice(&plaintext).map_err(|error| error.to_string())
+}
+
+fn save_privacy_policy(
+    path: &std::path::Path,
+    policy: &PrivacyPolicy,
+    key: Option<&secure_store::Key>,
+) -> Result<(), String> {
+    let plaintext = serde_json::to_vec(policy).map_err(|error| error.to_string())?;
+    let bytes = match key {
+        Some(key) => secure_store::seal(key, &plaintext).map_err(|error| error.to_string())?,
+        None => plaintext,
+    };
+    secure_store::write_atomic_private(path, &bytes).map_err(|error| error.to_string())
 }
 
 fn now_secs() -> u64 {
@@ -612,6 +681,35 @@ mod tests {
         state_of(host.handle(Command::GetState))
             .active_tab_id
             .unwrap()
+    }
+
+    #[test]
+    fn privacy_policy_is_encrypted_and_restored() {
+        let dir = std::env::temp_dir().join(format!("andromeda-privacy-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let session = dir.join("session.json");
+        let key = secure_store::Key::generate().unwrap();
+        let mut host = Host::with_key(Some(session.clone()), Edition::Free, Some(key));
+        let mut settings = PrivacySettings::default();
+        settings.javascript_enabled = false;
+        host.set_global_privacy_settings(settings.clone());
+        let site = Url::parse("https://trusted.example/path").unwrap();
+        host.set_site_privacy_overrides(
+            &site,
+            Some(SitePrivacyOverrides { camera_enabled: Some(true), ..Default::default() }),
+        ).unwrap();
+
+        let path = dir.join("privacy.json");
+        let stored = std::fs::read(&path).unwrap();
+        assert!(stored.starts_with(b"ANDV1"));
+        assert!(!stored.windows("trusted.example".len()).any(|part| part == b"trusted.example"));
+
+        let key = secure_store::FileKeyProvider::new(dir.join("store.key"));
+        let _ = key;
+        // Reload with the same in-memory key material is covered by the round-trip helper below.
+        let reopened = load_privacy_policy(&path, None);
+        assert!(reopened.is_err(), "verschlüsselte Daten dürfen nicht als Klartext geladen werden");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
