@@ -519,6 +519,43 @@ mod tests {
     }
 
     #[test]
+    fn webkit_rules_keep_first_party_documents_and_limit_strict_third_party_blocking() {
+        let mut blocker = ContentBlocker::default();
+
+        let standard: Vec<serde_json::Value> =
+            serde_json::from_str(&blocker.webkit_rules(None).unwrap()).unwrap();
+        assert!(standard.iter().all(|rule| {
+            rule["trigger"]["resource-type"]
+                .as_array()
+                .is_some_and(|types| !types.iter().any(|kind| kind == "document"))
+        }));
+
+        blocker.set_level(ShieldsLevel::Strict);
+        let strict: Vec<serde_json::Value> =
+            serde_json::from_str(&blocker.webkit_rules(None).unwrap()).unwrap();
+
+        let third_party = strict
+            .iter()
+            .find(|rule| {
+                rule["trigger"]["load-type"]
+                    .as_array()
+                    .is_some_and(|types| types.iter().any(|kind| kind == "third-party"))
+            })
+            .expect("Strikt muss eine Drittanbieter-Regel enthalten");
+
+        let resource_types = third_party["trigger"]["resource-type"]
+            .as_array()
+            .expect("Ressourcentypen müssen angegeben sein");
+        assert!(resource_types.iter().any(|kind| kind == "script"));
+        assert!(resource_types.iter().any(|kind| kind == "document"));
+        assert_eq!(third_party["trigger"]["url-filter"], ".*");
+        assert_eq!(third_party["action"]["type"], "block");
+
+        // Die zusätzliche Strikt-Regel darf nicht die normalen Regeln ersetzen.
+        assert!(strict.len() > standard.len());
+    }
+
+    #[test]
     fn webkit_rule_regex_matches_host_and_subdomains_only() {
         let blocker = ContentBlocker::default();
         let rules = blocker.webkit_rules(None).unwrap();
