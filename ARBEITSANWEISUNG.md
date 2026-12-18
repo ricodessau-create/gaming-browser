@@ -179,7 +179,7 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - Die Ablehnung erfolgt vor dem Start der Webview-Navigation und vermeidet ein Zeitfenster ohne registrierten Handler.
 - Der Handler lehnt alle von Tauri gemeldeten Web-Berechtigungsanfragen ab; keine Webseite kann Kamera, Mikrofon, Standort oder Benachrichtigungen über diese Anfrage-API freischalten.
 - Hinweis: Bereits dauerhaft gespeicherte Berechtigungsentscheidungen in einem Webview-Profil werden laut Tauri nicht erneut an den Handler gemeldet. Die Profile müssen deshalb zusätzlich ohne persistente Freigaben getestet werden.
-- CI-Korrektur: Nach Entfernen von `thiserror` aus `network-engine` wurde der Eintrag auch aus `Cargo.lock` entfernt, damit `cargo check --locked` reproduzierbar bleibt.
+- CI-Korrektur: Nach Entfernen von `thiserror` aus `network-engine` wurde der Eintrag auch aus `Cargo.lock` entfernt, damit `cargo check --locked` reproduzierbar bleibt. Die anschließenden Matrix-Läufe sind grün.
 
 
 ## Schritt 26 – Spieleseiten vom Tab-Sleeping ausnehmen (18.12.2026)
@@ -193,7 +193,7 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 
 ## Schritt 27 – Plattformfilter: API-Prüfung und Implementierungsplan (18.12.2026)
 
-- [x] CI-Stand dokumentiert: Run 50243753424 für Commit `f39b24c7` ist in Frontend, Ubuntu, macOS und Windows erfolgreich.
+- [x] CI-Stand: Run 50246977969 für Commit `833c9a38` ist in Frontend, Ubuntu, macOS und Windows erfolgreich.
 - [x] macOS-API verifiziert: `WKContentRuleListStore` kompiliert und speichert Content-Rule-Listen; die Regeln werden pro Webview über `WKUserContentController.addContentRuleList` aktiviert. Das ist derselbe JSON-Regelansatz wie beim bestehenden Linux-Filter, benötigt aber einen eigenen Objective-C-Runtime-Adapter (z. B. `objc2-web-kit`) und Main-Thread-/Lebensdauerbehandlung.
 - [x] Windows-API verifiziert: WebView2 löst `WebResourceRequested` nur für zuvor registrierte URL-/Resource-Context-Filter aus. Der Handler kann die angeforderte Ressource über die Response-API ersetzen bzw. blockieren. Für die Andromeda-Logik müssen ResourceContext, Request-URL und First-Party-/Referer-Kontext sauber auf `network-engine` abgebildet werden.
 - [ ] macOS-Adapter in `native/webkit-filter` implementieren und mit frischen/persistierten Profilen testen.
@@ -206,3 +206,12 @@ API-Referenzen:
 - Microsoft: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2
 - Rust: https://docs.rs/webview2-com/0.39.1/webview2_com/struct.WebResourceRequestedEventHandler.html
 - Rust: https://docs.rs/objc2-web-kit/latest/objc2_web_kit/struct.WKUserContentController.html
+
+
+## Schritt 28 – WebKit-Regelumfang regressionssicher geprüft (18.12.2026)
+
+- [x] Neuer Test in `network-engine` prüft, dass Standard-Regeln keine Dokumentnavigationen blockieren.
+- [x] Der Test prüft zusätzlich, dass Strikt eine Drittanbieter-Blockregel mit den vorgesehenen Ressourcentypen einschließlich Skripten und Dokumenten ergänzt.
+- [x] Die zusätzlichen Strikt-Regeln ersetzen die bestehenden Standardregeln nicht.
+- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Rust/Ubuntu, Rust/Windows und Rust/macOS erfolgreich.
+- [ ] Native Filteradapter für Windows und macOS implementieren; dieser Test deckt nur die gemeinsame Regelgenerierung ab.
