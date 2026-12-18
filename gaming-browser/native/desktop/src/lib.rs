@@ -496,26 +496,37 @@ fn should_sleep(
     is_active: bool,
     is_pinned: bool,
     plays_audio: bool,
+    is_game_tab: bool,
 ) -> bool {
-    !is_active && !is_pinned && !plays_audio && idle >= limit
+    !is_active && !is_pinned && !plays_audio && !is_game_tab && idle >= limit
 }
 
 /// Schaltet lange ungenutzte Hintergrund-Tabs in den Schlaf (Webview schließen, Adresse behalten).
 fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
-    let (active, pinned): (Option<String>, HashSet<String>) =
+    let (active, pinned, game_tabs): (Option<String>, HashSet<String>, HashSet<String>) =
         match lock(&state.host).handle(Command::GetState) {
-            Response::State(snapshot) => (
-                snapshot.active_tab_id,
-                snapshot
+            Response::State(snapshot) => {
+                let pinned = snapshot
                     .tabs
-                    .into_iter()
+                    .iter()
                     .filter(|tab| tab.is_pinned)
-                    .map(|tab| tab.id)
-                    .collect(),
-            ),
-            _ => (None, HashSet::new()),
+                    .map(|tab| tab.id.clone())
+                    .collect();
+                let game_tabs = snapshot
+                    .tabs
+                    .iter()
+                    .filter(|tab| {
+                        Url::parse(&tab.url)
+                            .ok()
+                            .is_some_and(|url| game_engine::is_game_site(&url))
+                    })
+                    .map(|tab| tab.id.clone())
+                    .collect();
+                (snapshot.active_tab_id, pinned, game_tabs)
+            }
+            _ => (None, HashSet::new(), HashSet::new()),
         };
     let candidates: Vec<String> = {
         let pages = lock(&state.pages);
@@ -534,6 +545,7 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
                         active.as_deref() == Some(id.as_str()),
                         pinned.contains(*id),
                         false,
+                        game_tabs.contains(*id),
                     )
             })
             .cloned()
@@ -877,6 +889,7 @@ mod tests {
             limit,
             false,
             false,
+            false,
             false
         ));
         assert!(!should_sleep(
@@ -884,12 +897,14 @@ mod tests {
             limit,
             false,
             false,
+            false,
             false
         ));
         assert!(!should_sleep(
             Duration::from_secs(9999),
             limit,
             true,
+            false,
             false,
             false
         ));
@@ -898,11 +913,21 @@ mod tests {
             limit,
             false,
             true,
+            false,
             false
         ));
         assert!(!should_sleep(
             Duration::from_secs(9999),
             limit,
+            false,
+            false,
+            true,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
             false,
             false,
             true
