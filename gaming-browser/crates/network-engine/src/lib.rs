@@ -10,6 +10,9 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+mod privacy;
+pub use privacy::{PrivacyPolicy, PrivacySettings, SitePrivacyOverrides};
+
 pub const INTERNAL_SCHEME: &str = "andromeda";
 
 // ---------------------------------------------------------------------------
