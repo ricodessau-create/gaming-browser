@@ -147,20 +147,20 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Tabs zeigen jetzt ein Lautlos-Symbol, wenn der jeweilige Tab stummgeschaltet ist.
 - [x] Tooltip und barrierefreier Name nennen den Stummschaltungsstatus; der Hinweis bleibt auch bei schlafenden Tabs erhalten.
 - [x] Vorhandene `setMuted`-Funktion der aktiven Tab-Leiste bleibt unverändert; die Tab-Anzeige nutzt ausschließlich den bereits synchronisierten `isMuted`-Status.
-- [ ] CI-Lauf für diesen Commit vollständig abwarten.
+- [x] CI-Lauf für den aktuellen Branch vollständig erfolgreich (Run 50243753424: Frontend, Ubuntu, macOS, Windows).
 
 
 ## Schritt 22 – Fail-closed-Schutzregel automatisiert abgesichert (17.12.2026)
 - [x] Host-Test ergänzt: Nur die Shields-Stufe „Strikt“ aktiviert das Fail-closed-Verhalten.
 - [x] Test prüft Standard, Strikt, Aus und die Rückkehr zu Standard.
-- [ ] CI-Ergebnis für den neuen Test abwarten.
+- [x] CI-Ergebnis erfolgreich (Run 50243753424: alle vier Jobs grün).
 - [ ] Native Fehlerpfade auf Linux sowie die noch offenen Windows-/macOS-Schutzadapter weiter prüfen.
 
 
 ## Schritt 23 – Tab-Statusanzeigen kombinierbar gemacht (17.12.2026)
 - [x] Pin-, Schlaf- und Stummschaltungsindikatoren werden unabhängig voneinander gerendert.
 - [x] Ein angehefteter und schlafender Tab zeigt jetzt beide Zustände gleichzeitig; Stummschaltung bleibt zusätzlich sichtbar.
-- [ ] CI für die kombinierte Tab-Anzeige und den Fail-closed-Test abwarten.
+- [x] CI für die kombinierte Tab-Anzeige und den Fail-closed-Test erfolgreich (Run 50243753424).
 
 
 ## Schritt 24 – Strikter Shields-Modus bei nativen Fehlern abgesichert (17.12.2026)
@@ -168,7 +168,7 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Linux: Außerhalb des strikten Modus wird die zurückgestellte Zielnavigation bei einem Setup-Fehler nicht dauerhaft verschluckt.
 - [x] Windows/macOS: Wenn für die aktuelle Website aktive Strikt-Regeln gelten, startet die Webview zunächst leer. Da der native Filter dort noch fehlt, wird die Seite nicht ungefiltert geladen.
 - [x] Pro Website deaktivierte Shields bleiben von dieser Strikt-Sperre ausgenommen; ohne aktive Regeln wird nicht künstlich blockiert.
-- [ ] CI prüfen; native Windows-/macOS-Filterimplementierung bleibt eine eigene offene Aufgabe.
+- [x] CI erfolgreich (Run 50243753424); native Windows-/macOS-Filterimplementierung bleibt eine eigene offene Aufgabe.
 
 
 ## Änderungsschritt 25 – Plattformübergreifende Berechtigungssperre (17.12.2026)
@@ -187,5 +187,22 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Der Sleeping-Entscheider erkennt Spieleseiten mit derselben zentralen `game_engine::is_game_site`-Erkennung, die auch den automatischen Game Mode steuert.
 - [x] Erkannte Spieleseiten bleiben auch als inaktive Hintergrund-Tabs geladen; normale Tabs behalten das bisherige 10-Minuten-Verhalten.
 - [x] Unit-Test ergänzt: Ein ansonsten schlafberechtigter Tab wird bei gesetztem Game-Tab-Merkmal nicht geschlossen.
-- [ ] CI für den neuen Commit vollständig abwarten.
+- [x] CI vollständig erfolgreich (Run 50243753424: Frontend, Ubuntu, macOS, Windows).
 - [ ] Live-Test mit einer erkannten Spieleseite und einem normalen Hintergrund-Tab durchführen.
+
+
+## Schritt 27 – Plattformfilter: API-Prüfung und Implementierungsplan (18.12.2026)
+
+- [x] CI-Stand dokumentiert: Run 50243753424 für Commit `f39b24c7` ist in Frontend, Ubuntu, macOS und Windows erfolgreich.
+- [x] macOS-API verifiziert: `WKContentRuleListStore` kompiliert und speichert Content-Rule-Listen; die Regeln werden pro Webview über `WKUserContentController.addContentRuleList` aktiviert. Das ist derselbe JSON-Regelansatz wie beim bestehenden Linux-Filter, benötigt aber einen eigenen Objective-C-Runtime-Adapter (z. B. `objc2-web-kit`) und Main-Thread-/Lebensdauerbehandlung.
+- [x] Windows-API verifiziert: WebView2 löst `WebResourceRequested` nur für zuvor registrierte URL-/Resource-Context-Filter aus. Der Handler kann die angeforderte Ressource über die Response-API ersetzen bzw. blockieren. Für die Andromeda-Logik müssen ResourceContext, Request-URL und First-Party-/Referer-Kontext sauber auf `network-engine` abgebildet werden.
+- [ ] macOS-Adapter in `native/webkit-filter` implementieren und mit frischen/persistierten Profilen testen.
+- [ ] Windows-Adapter in `native/webkit-filter` implementieren; Event-Handler-Lebensdauer, COM-Fehlerpfade und Blockantwort testen.
+- [ ] Auf beiden Plattformen Standard/Strikt/Aus, pro-Seite-Ausnahme, Redirects und Unterressourcen live testen.
+
+API-Referenzen:
+- Apple: https://developer.apple.com/documentation/webkit/wkcontentruleliststore
+- Apple: https://developer.apple.com/documentation/webkit/wkusercontentcontroller/add(_:)
+- Microsoft: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2
+- Rust: https://docs.rs/webview2-com/0.39.1/webview2_com/struct.WebResourceRequestedEventHandler.html
+- Rust: https://docs.rs/objc2-web-kit/latest/objc2_web_kit/struct.WKUserContentController.html
