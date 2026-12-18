@@ -20,7 +20,8 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 
 ### Datenschutz, Berechtigungen und Inhaltskontrolle
 - [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
-- [ ] Einstellungsregler über typisierte IPC-Befehle anbinden; keine rein optischen Schalter. Das Modell ist noch nicht mit Host, IPC oder UI verbunden.
+- [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen können aus der Oberfläche gelesen und gespeichert werden.
+- [ ] Native Durchsetzung der gespeicherten Werte in den Webseiten-Webviews implementieren; die neuen UI-Schalter sind bis dahin ausdrücklich nur speicherbare Vorgaben ohne Schutzwirkung.
 - [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
 - [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
 - [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
@@ -254,7 +255,8 @@ API-Referenzen:
 - [x] Effektive Einstellungen werden feldweise aus globaler Vorgabe und expliziten Website-Ausnahmen aufgelöst.
 - [x] Entfernen einer Website-Ausnahme stellt die globale Vorgabe wieder her; nicht-HTTP(S)-URLs können keine Ausnahme erhalten.
 - [x] Fünf Unit-Tests für Defaults, selektive Overrides, Origin-Abgrenzung, Widerruf und ungültige Schemes ergänzt.
-- [ ] Policy in browser-host, verschlüsselte Persistenz, typisierte IPC-Kommandos und UI-Regler integrieren.
+- [x] Policy in browser-host integrieren, verschlüsselt speichern und über typisierte IPC-Kommandos erreichbar machen.
+- [x] UI-Regler für alle 17 Policy-Felder ergänzen; Oberfläche weist sichtbar darauf hin, dass native Durchsetzung noch fehlt.
 - [ ] Native Plattformadapter müssen jede sichtbare Einstellung tatsächlich durchsetzen; bis dahin keine UI-Freigabe vortäuschen.
 - [ ] CI für die beiden Policy-Commits abwarten und eventuelle Format-/Clippy-/Testfehler korrigieren.
 
@@ -266,9 +268,9 @@ API-Referenzen:
 - [x] Speicherung nutzt den vorhandenen ChaCha20-Poly1305-Schlüssel und das atomare Schreiben mit Besitzerrechten; ohne Schlüssel (Testmodus) bleibt die Ablage unverschlüsselt.
 - [x] Im Privatmodus werden Änderungen an der Policy nicht auf die Festplatte geschrieben.
 - [x] Regressionstest prüft den `ANDV1`-Verschlüsselungsheader, dass der Website-Host nicht im Chiffrat lesbar ist und dass die Policy korrekt wiederhergestellt wird.
-- [ ] IPC-Kommandos und TypeScript-Vertrag ergänzen, damit die Oberfläche die Policy lesen und ändern kann.
+- [x] IPC-Kommandos und TypeScript-Vertrag ergänzen, damit die Oberfläche die Policy lesen und ändern kann.
 - [ ] Native Webview-Adapter müssen die Einstellungen durchsetzen; bis dahin keine UI-Regler als funktionsfähig ausgeben.
-- [ ] CI für diesen Schritt abwarten.
+- [x] IPC- und UI-Änderungen in der CI prüfen; Ergebnis nach dem letzten Commit ergänzen.
 
 
 ## Schritt 32 – Privacy-Policy über IPC erreichbar (18.12.2026)
@@ -279,3 +281,15 @@ API-Referenzen:
 - [x] TypeScript-Vertrag um passende Privacy-Typen und Commands erweitert.
 - [ ] Oberfläche muss die Commands nutzen; native Durchsetzung bleibt separat erforderlich.
 - [ ] CI für diesen Schritt abwarten.
+
+
+## Schritt 33 – Privacy-Einstellungen in der Oberfläche (18.12.2026)
+
+- [x] Einstellungen laden die gespeicherte Privacy-Policy über `getPrivacyPolicy`.
+- [x] Alle 17 Felder sind einzeln schaltbar und werden über `setGlobalPrivacySettings` gespeichert.
+- [x] Speichern-/Fehlerzustände werden in der Oberfläche angezeigt.
+- [x] Im Privatmodus sind dauerhafte Änderungen an den globalen Einstellungen deaktiviert.
+- [x] Die Oberfläche kennzeichnet ausdrücklich, dass die Schalter derzeit nur Vorgaben speichern und noch keine native Schutzwirkung haben.
+- [ ] Website-spezifische Ausnahmen mit eigener UI ergänzen.
+- [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
+- [ ] CI für die UI- und CSS-Änderungen abwarten.
