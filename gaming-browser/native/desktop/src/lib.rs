@@ -19,7 +19,9 @@ use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{strip_tracking_params, upgrade_to_https};
-use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::webview::{
+    DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder,
+};
 use tauri::window::WindowBuilder;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window,
@@ -132,10 +134,20 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
         if let Some(webview) = reload_tab.and_then(|id| app.get_webview(&page_label(&id))) {
             let _ = webview.reload();
         }
+        let mut snapshot = snapshot;
+        mark_sleeping_tabs(app, &mut snapshot);
         let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
     }
 
     response
+}
+
+fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
+    let state = app.state::<AppState>();
+    let pages = lock(&state.pages);
+    for tab in &mut snapshot.tabs {
+        tab.is_sleeping = pages.sleeping.contains(&tab.id);
+    }
 }
 
 /// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus immer in einem
@@ -223,9 +235,10 @@ fn create_page(
     let window_app = app.clone();
     let download_app = app.clone();
 
-    // Unter Linux startet die Webview leer; die echte Seite wird erst geladen, wenn der
-    // Shields-Filter wirksam ist, damit auch die allerersten Anfragen gefiltert werden.
-    let defer_load = cfg!(target_os = "linux");
+    // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
+    // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
+    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed() && rules.is_some();
+    let defer_load = cfg!(target_os = "linux") || fail_closed;
     let initial = if defer_load {
         Url::parse("about:blank").expect("gültige URL")
     } else {
@@ -234,6 +247,8 @@ fn create_page(
 
     let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
         .incognito(private_mode)
+        // Webseiten erhalten grundsätzlich keine Geräte- oder Standortberechtigungen.
+        .on_permission_request(|_webview, _kind| PermissionResponse::Deny)
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
         .on_page_load(move |_webview, payload| {
             if matches!(payload.event(), PageLoadEvent::Finished)
@@ -281,8 +296,6 @@ fn create_page(
         LogicalSize::new(bounds.width, bounds.height),
     ) {
         Ok(webview) => {
-            deny_permission_requests(&webview);
-            let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed();
             install_shields(
                 app,
                 &webview,
@@ -298,27 +311,6 @@ fn create_page(
         ),
     }
 }
-
-/// Datenschutz: Webseiten dürfen Kamera, Mikrofon, Standort, Benachrichtigungen usw.
-/// nicht anfragen – jede Berechtigungsanfrage wird ohne Rückfrage abgelehnt.
-#[cfg(target_os = "linux")]
-fn deny_permission_requests(webview: &tauri::Webview) {
-    use webkit2gtk::{PermissionRequestExt, WebViewExt};
-    if let Err(error) = webview.with_webview(|platform| {
-        platform
-            .inner()
-            .connect_permission_request(|_view, request| {
-                request.deny();
-                true
-            });
-    }) {
-        eprintln!("Berechtigungssperre konnte nicht gesetzt werden: {error}");
-    }
-}
-
-// TODO(Windows/macOS): WebView2 `PermissionRequested` bzw. WKUIDelegate analog sperren.
-#[cfg(not(target_os = "linux"))]
-fn deny_permission_requests(_webview: &tauri::Webview) {}
 
 fn place(webview: &Webview, bounds: Bounds) {
     let _ = webview.set_position(LogicalPosition::new(bounds.x, bounds.y));
@@ -498,18 +490,44 @@ fn page_plays_audio(_webview: &Webview) -> bool {
 }
 
 /// Entscheidet, ob ein Tab einschlafen darf.
-fn should_sleep(idle: Duration, limit: Duration, is_active: bool, plays_audio: bool) -> bool {
-    !is_active && !plays_audio && idle >= limit
+fn should_sleep(
+    idle: Duration,
+    limit: Duration,
+    is_active: bool,
+    is_pinned: bool,
+    plays_audio: bool,
+    is_game_tab: bool,
+) -> bool {
+    !is_active && !is_pinned && !plays_audio && !is_game_tab && idle >= limit
 }
 
 /// Schaltet lange ungenutzte Hintergrund-Tabs in den Schlaf (Webview schließen, Adresse behalten).
 fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
-    let active = match lock(&state.host).handle(Command::GetState) {
-        Response::State(snapshot) => snapshot.active_tab_id,
-        _ => None,
-    };
+    let (active, pinned, game_tabs): (Option<String>, HashSet<String>, HashSet<String>) =
+        match lock(&state.host).handle(Command::GetState) {
+            Response::State(snapshot) => {
+                let pinned = snapshot
+                    .tabs
+                    .iter()
+                    .filter(|tab| tab.is_pinned)
+                    .map(|tab| tab.id.clone())
+                    .collect();
+                let game_tabs = snapshot
+                    .tabs
+                    .iter()
+                    .filter(|tab| {
+                        Url::parse(&tab.url)
+                            .ok()
+                            .is_some_and(|url| game_engine::is_game_site(&url))
+                    })
+                    .map(|tab| tab.id.clone())
+                    .collect();
+                (snapshot.active_tab_id, pinned, game_tabs)
+            }
+            _ => (None, HashSet::new(), HashSet::new()),
+        };
     let candidates: Vec<String> = {
         let pages = lock(&state.pages);
         pages
@@ -521,7 +539,14 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
                     .get(*id)
                     .map_or(Duration::ZERO, Instant::elapsed);
                 !pages.sleeping.contains(*id)
-                    && should_sleep(idle, limit, active.as_deref() == Some(id.as_str()), false)
+                    && should_sleep(
+                        idle,
+                        limit,
+                        active.as_deref() == Some(id.as_str()),
+                        pinned.contains(*id),
+                        false,
+                        game_tabs.contains(*id),
+                    )
             })
             .cloned()
             .collect()
@@ -543,6 +568,12 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
         pages.muted.remove(&id);
         pages.sleeping.insert(id);
     }
+    let mut snapshot = match lock(&state.host).handle(Command::GetState) {
+        Response::State(snapshot) => snapshot,
+        _ => return,
+    };
+    mark_sleeping_tabs(app, &mut snapshot);
+    let _ = app.emit_to(UI_LABEL, "host-state", &snapshot);
 }
 
 /// Einziger Befehlskanal der Oberfläche zum Kern.
@@ -695,6 +726,7 @@ fn install_shields(
         .map(|dir| dir.join("shield-filters"))
         .unwrap_or_else(|_| std::env::temp_dir().join("andromeda-shield-filters"));
     let after = webview.clone();
+    let fallback_load = then_load.clone();
     if let Err(error) = webview.with_webview(move |platform| {
         let view = platform.inner();
         webkit_filter::apply(&view, &store_dir, rules, move |ok| {
@@ -714,6 +746,12 @@ fn install_shields(
         });
     }) {
         eprintln!("Shields konnten nicht installiert werden: {error}");
+        if fail_closed {
+            // Auch ein Fehler beim Zugriff auf die native Webview darf Strikt nicht umgehen.
+            let _ = webview.navigate(blank_url());
+        } else if let Some(url) = fallback_load {
+            let _ = webview.navigate(url);
+        }
     }
 }
 
@@ -846,9 +884,53 @@ mod tests {
     #[test]
     fn only_idle_silent_background_tabs_sleep() {
         let limit = Duration::from_secs(600);
-        assert!(should_sleep(Duration::from_secs(600), limit, false, false));
-        assert!(!should_sleep(Duration::from_secs(599), limit, false, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, true, false));
-        assert!(!should_sleep(Duration::from_secs(9999), limit, false, true));
+        assert!(should_sleep(
+            Duration::from_secs(600),
+            limit,
+            false,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(599),
+            limit,
+            false,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            true,
+            false,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
+            true,
+            false,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
+            false,
+            true,
+            false
+        ));
+        assert!(!should_sleep(
+            Duration::from_secs(9999),
+            limit,
+            false,
+            false,
+            false,
+            true
+        ));
     }
 }

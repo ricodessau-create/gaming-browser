@@ -68,6 +68,7 @@ version = "0.1.0"
 dependencies = [
  "browser-host",
  "downloads",
+ "game-engine",
  "ipc-contract",
  "licensing",
  "network-engine",
@@ -1915,6 +1916,7 @@ dependencies = [
 name = "ipc-contract"
 version = "0.1.0"
 dependencies = [
+ "network-engine",
  "serde",
  "serde_json",
 ]
@@ -2394,7 +2396,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "url",
 ]
 

@@ -1,38 +1,57 @@
 # Arbeitsanweisung für die nächste KI / den nächsten Entwickler
 
-Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Arbeitsbranch `claude/andromeda-core`, NIE direkt auf `main`).
-Nutzer: Rico (Deutsch, kurz und knapp antworten). **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
-Nutzer-Präferenz bei Code: vollständige, kopierfertige Dateien mit Pfad vor jedem Codeblock, keine Diffs.
+Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, aktueller Arbeitsbranch `work/andromeda-tab-sleep-ui`; Änderungen nicht ungeprüft nach main übernehmen).
+Nutzer: Deutsch. **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
+Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **Noch zu tun** aufführen.
 
-## ⚠️ Noch zu erledigen (Stand: 17.12.2026, nach Schritt 17)
+## Aktueller Stand (18.12.2026)
 
-Reihenfolge = Priorität (Sicherheit/Datenschutz zuerst, dann Funktionen).
+- [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks.
+- [x] Tab-Sleeping mit Ausnahmen für aktive, angeheftete, Audio- und Spieleseiten.
+- [x] Stumm-, Schlaf- und Pin-Indikatoren unabhängig kombinierbar.
+- [x] Berechtigungsanfragen werden auf Windows, macOS und Linux aktuell pauschal abgelehnt.
+- [x] Linux-Shields mit WebKit-Content-Filter und Fail-closed-Verhalten für Strikt.
+- [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
+- [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
+- [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
+- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Ubuntu, Windows und macOS erfolgreich.
 
-**Sicherheit & Datenschutz**
-- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen: Nach dem ersten Start darf `store.key` nicht mehr existieren; Verhalten bei nicht verfügbarem Schlüsselbund prüfen.
-- [ ] Berechtigungssperre (Kamera/Mikro/Ort/Benachrichtigungen) auf **Windows** (WebView2 `PermissionRequested`) und **macOS** (WKUIDelegate) – TODO steht im Code (`deny_permission_requests`).
-- [ ] Tracker-Blockierung auf **Windows** (WebView2 `WebResourceRequested`) und **macOS** (`WKContentRuleListStore`) – bisher nur Linux fertig.
-- [ ] Shields-Zähler „blockiert“ (echte Trefferzählung fehlt; WebKit liefert keine Trefferdaten).
-- [ ] Fingerprinting-Schutz, Cookie-Banner-Blocker sowie große Filterlisten (EasyList/EasyPrivacy) laden und aktuell halten.
-- [ ] Fail-closed-Pfad für Shields „Strikt“ live testen (Fehler gezielt auslösen, z. B. `shield-filters` als Datei statt Ordner anlegen); UI-Fehlermeldung/Leerseite bewerten.
+## Noch zu erledigen – Priorität
 
-**Funktionen**
-- [ ] Downloads: Fortschrittsanzeige und Abbrechen (wry/Tauri 2 bietet im `on_download`-Handler weder Fortschritt noch Abbruch – Linux ggf. über WebKit-FFI/`received-data`; Windows/macOS-Lösung untersuchen). Nachfrage bei gefährlichen Typen prüfen.
-- [ ] Echte verschachtelte Lesezeichen-Ordner; HTML-Import flacht derzeit auf den innersten Namen ab.
-- [ ] Ressourcenmonitor-Panel (derzeit deaktiviert).
+### Datenschutz, Berechtigungen und Inhaltskontrolle
+- [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
+- [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen können aus der Oberfläche gelesen und gespeichert werden.
+- [ ] Native Durchsetzung der gespeicherten Werte in den Webseiten-Webviews implementieren; die neuen UI-Schalter sind bis dahin ausdrücklich nur speicherbare Vorgaben ohne Schutzwirkung.
+- [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
+- [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
+- [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
+- [ ] Privatmodus darf keine dauerhaften Policy-Änderungen speichern.
+- [ ] Native Tracker-/Werbefilter auf Windows (WebView2) und macOS (WKWebView) implementieren; Linux weiter pflegen.
+- [ ] Werbe- und Trackerfilter trennen, EasyList/EasyPrivacy sicher laden, versionieren und aktualisieren.
+- [ ] Kosmetische Filter und Cookie-Banner-Regeln ergänzen.
+- [ ] YouTube-spezifische Filter entwickeln und Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe regressionsprüfen. Keine pauschale Sperre von Hosts, die auch Videowiedergabe liefern; keine 100-Prozent-Garantie behaupten.
+- [ ] Shields-Trefferzähler echt implementieren; keine erfundenen Zähler.
+- [ ] Fingerprinting-Schutz messbar umsetzen.
+- [ ] Fail-closed-Pfad für Strikt live testen und UI-Fehlerkommunikation bewerten.
+- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen; Fallback- und Fehlerverhalten prüfen.
+
+### Weitere Funktionen
+- [ ] Downloads: Fortschrittsanzeige und Abbrechen; native Möglichkeiten je Plattform untersuchen.
+- [ ] Echte verschachtelte Lesezeichen-Ordner.
+- [ ] Ressourcenmonitor-Panel.
 - [ ] Game-Mode-Durchsetzung (CPU-/Netzwerk-Limits, FPS-Overlay).
-- [ ] Tab-Sleeping und Stummschalten für **Windows/macOS** (WebView2 `IsMuted` / WKWebView-Äquivalent und Audio-Erkennung; derzeit nur Linux).
-- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung (derzeit kein Key-Check).
+- [ ] Tab-Sleeping und Stummschalten für Windows/macOS.
+- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung.
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
-**CI / Qualitätssicherung**
-- [ ] GitHub-Actions-CI nach dem Merge verifizieren: Workflow ist aktiv, aber GitHub hat bislang keine zugehörigen Läufe zurückgemeldet. Rust-Checks auf Linux/Windows/macOS sowie Linux-Tests/Clippy und Frontend-Typecheck/Lint/Build müssen tatsächlich grün sein.
+### Qualitätssicherung
+- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern.
+- [ ] CI auf Ubuntu, Windows und macOS grün halten.
+- [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
 
-**Noch nicht live verifiziert (Tauri):** Fensterknöpfe (Xvfb hat keinen Window-Manager → Minimieren/Maximieren/Ziehen auf echtem Desktop prüfen), Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows/macOS. **Live verifiziert (Schritt 15, Xvfb):** Lesezeichen setzen, Ordner anlegen/gruppieren, HTML-Export (Datei korrekt, `xdg-open` auf den Ordner aufgerufen), HTML-Import über GTK-Datei-Dialog (1 importiert, `javascript:` übersprungen, Ordner übernommen), neuer Tab/Tab-Wechsel/Tab schließen, Sitzungswiederherstellung nach Neustart (2 Tabs, Lesezeichen, verschlüsselte Dateien).
+**Wichtig:** Tauri `on_permission_request` lehnt aktuell jede Anfrage ab. Das ist nur ein sicherer Zwischenstand und muss durch die konfigurierbare Policy-Verwaltung ersetzt werden. Bereits gespeicherte Berechtigungsentscheidungen können laut Tauri außerhalb dieses Handlers liegen und müssen separat getestet werden.
 
-**Git:** PR #2 wurde am 16.12. auf ausdrückliche Anweisung von Rico nach `main` gemergt (`ef5c2e0`). **Standing-Anweisung von Rico (16.12.): Änderungen immer sofort nach `main` mergen** – nach jedem Schritt: auf `claude/andromeda-core` committen/pushen, PR gegen `main` anlegen (`gh api repos/ricodessau-create/gaming-browser/pulls`) und direkt mergen (`PUT .../pulls/<nr>/merge`, merge_method=merge). Danach `git pull origin main` bzw. Branch auf `main` aktualisieren. PR #1 (`feature/andromeda-gaming-browser-foundation`) stammt nicht aus dieser Arbeit, hat fehlschlagende Checks und überschneidet sich vermutlich – vor einem Merge klären.
-
-Nach jedem Schritt: erledigte Punkte hier abhaken, neue ergänzen, Änderungslog unten fortschreiben.
+**YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
@@ -133,4 +152,146 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 
 - 17.12. (Schritt 15): Live-Durchklick der Oberfläche in Xvfb (Screenshots per `import -window root`, Eingaben per `xdotool`; im GTK-Dateidialog `xdotool type` mit `--delay 120` und kurzem Pfad, sonst verschluckt die Autovervollständigung Zeichen). Alles Genannte funktionierte. Kleine CSS-Korrektur (`.panel-button` ohne Umbruch).
 
-- 17.12. (Schritt 16): `set_page_muted` (WebKitGTK `set_is_muted`, in `sync_pages` bei Änderung von `tab.is_muted`) und Tab-Sleeping: `Pages.{muted,last_active,sleeping}`, Hintergrund-Thread `sleep_idle_tabs` (alle 5–30 s … Ablauf `SLEEP_AFTER` = 10 min, nicht der aktive Tab, nie bei laufendem Ton – `page_plays_audio`, im Zweifel `true`). Schlafender Tab: Webview geschlossen, URL bleibt, beim Aktivieren neu geladen (Formulareingaben gehen verloren). Debug-Builds: `ANDROMEDA_SLEEP_SECS=15` zum Testen. **Live verifiziert:** Tab schlief ein (WebKit-Prozesse 3→2), Reload beim Zurückwechseln (Server-Log mit `Cache-Control: no-store`-Server), Stumm: WebKit meldet `is_muted` true/false. Offen: UI-Anzeige für schlafende Tabs (abgedunkelt), Einstellung/Ausnahmen (z. B. Game-Mode-Tabs nie schlafen lassen), Ton-Symbol bei laufendem Audio.
+- 17.12. (Schritt 16): `set_page_muted` (WebKitGTK `set_is_muted`, in `sync_pages` bei Änderung von `tab.is_muted`) und Tab-Sleeping: `Pages.{muted,last_active,sleeping}`, Hintergrund-Thread `sleep_idle_tabs` (alle 5–30 s … Ablauf `SLEEP_AFTER` = 10 min, nicht der aktive Tab, nie bei laufendem Ton – `page_plays_audio`, im Zweifel `true`). Schlafender Tab: Webview geschlossen, URL bleibt, beim Aktivieren neu geladen (Formulareingaben gehen verloren). Debug-Builds: `ANDROMEDA_SLEEP_SECS=15` zum Testen. **Live verifiziert:** Tab schlief ein (WebKit-Prozesse 3→2), Reload beim Zurückwechseln (Server-Log mit `Cache-Control: no-store`-Server), Stumm: WebKit meldet `is_muted` true/false. Offen: Game-Mode-Tabs ausdrücklich vom Einschlafen ausnehmen; Ton-Symbol bei laufendem Audio.
+
+
+- 17.12. (Schritt 18): UI zeigt schlafende Tabs mit Mond-Symbol, dezenter Darstellung, Tooltip und zugänglicher Kennzeichnung. Der Rust-/TypeScript-IPC-Vertrag enthält `isSleeping`; die Desktop-Hülle ergänzt den Zustand sowohl nach normalen Host-Befehlen als auch unmittelbar nach dem Einschlafen. Noch nicht auf echter GUI verifiziert.
+
+- 17.12. (Schritt 19): Angeheftete Tabs sind vom automatischen Tab-Sleeping ausgenommen. Der Sleep-Entscheider prüft neben aktivem Tab und Audiowiedergabe auch `is_pinned`; Unit-Test deckt die Ausnahme ab.
+
+- 17.12. (Schritt 20): CI korrigiert: Jeder Rust-Matrix-Job installiert Node 24, führt `npm ci` und `npm run build` aus, bevor `cargo check` läuft. Ursache des macOS-Fehlers war `tauri::generate_context!()` mit fehlendem `dist/desktop`. Windows/macOS-Checks waren dadurch ebenfalls gefährdet. Änderung wartet noch auf einen vollständigen CI-Lauf.
+
+
+## Schritt 21 – Stummgeschaltete Tabs sichtbar machen (17.12.2026)
+- [x] Tabs zeigen jetzt ein Lautlos-Symbol, wenn der jeweilige Tab stummgeschaltet ist.
+- [x] Tooltip und barrierefreier Name nennen den Stummschaltungsstatus; der Hinweis bleibt auch bei schlafenden Tabs erhalten.
+- [x] Vorhandene `setMuted`-Funktion der aktiven Tab-Leiste bleibt unverändert; die Tab-Anzeige nutzt ausschließlich den bereits synchronisierten `isMuted`-Status.
+- [x] CI-Lauf für den aktuellen Branch vollständig erfolgreich (Run 50243753424: Frontend, Ubuntu, macOS, Windows).
+
+
+## Schritt 22 – Fail-closed-Schutzregel automatisiert abgesichert (17.12.2026)
+- [x] Host-Test ergänzt: Nur die Shields-Stufe „Strikt“ aktiviert das Fail-closed-Verhalten.
+- [x] Test prüft Standard, Strikt, Aus und die Rückkehr zu Standard.
+- [x] CI-Ergebnis erfolgreich (Run 50243753424: alle vier Jobs grün).
+- [ ] Native Fehlerpfade auf Linux sowie die noch offenen Windows-/macOS-Schutzadapter weiter prüfen.
+
+
+## Schritt 23 – Tab-Statusanzeigen kombinierbar gemacht (17.12.2026)
+- [x] Pin-, Schlaf- und Stummschaltungsindikatoren werden unabhängig voneinander gerendert.
+- [x] Ein angehefteter und schlafender Tab zeigt jetzt beide Zustände gleichzeitig; Stummschaltung bleibt zusätzlich sichtbar.
+- [x] CI für die kombinierte Tab-Anzeige und den Fail-closed-Test erfolgreich (Run 50243753424).
+
+
+## Schritt 24 – Strikter Shields-Modus bei nativen Fehlern abgesichert (17.12.2026)
+- [x] Linux: Scheitert bereits der Zugriff auf die native Webview beim Einrichten des Filters, bleibt die Seite im strikten Modus auf `about:blank`.
+- [x] Linux: Außerhalb des strikten Modus wird die zurückgestellte Zielnavigation bei einem Setup-Fehler nicht dauerhaft verschluckt.
+- [x] Windows/macOS: Wenn für die aktuelle Website aktive Strikt-Regeln gelten, startet die Webview zunächst leer. Da der native Filter dort noch fehlt, wird die Seite nicht ungefiltert geladen.
+- [x] Pro Website deaktivierte Shields bleiben von dieser Strikt-Sperre ausgenommen; ohne aktive Regeln wird nicht künstlich blockiert.
+- [x] CI erfolgreich (Run 50243753424); native Windows-/macOS-Filterimplementierung bleibt eine eigene offene Aufgabe.
+
+
+## Änderungsschritt 25 – Plattformübergreifende Berechtigungssperre (17.12.2026)
+
+- Die bisherige Linux-spezifische WebKitGTK-Berechtigungsbehandlung und der leere Windows/macOS-Stub wurden entfernt.
+- Jede Tab-Webview erhält bereits beim Erzeugen `.on_permission_request(|_, _| PermissionResponse::Deny)`.
+- Tauri 2.13.0 setzt dies nativ über WebView2 (Windows), WKUIDelegate (macOS) und WebKitGTK (Linux) um.
+- Die Ablehnung erfolgt vor dem Start der Webview-Navigation und vermeidet ein Zeitfenster ohne registrierten Handler.
+- Der Handler lehnt alle von Tauri gemeldeten Web-Berechtigungsanfragen ab; keine Webseite kann Kamera, Mikrofon, Standort oder Benachrichtigungen über diese Anfrage-API freischalten.
+- Hinweis: Bereits dauerhaft gespeicherte Berechtigungsentscheidungen in einem Webview-Profil werden laut Tauri nicht erneut an den Handler gemeldet. Die Profile müssen deshalb zusätzlich ohne persistente Freigaben getestet werden.
+- CI-Korrektur: Nach Entfernen von `thiserror` aus `network-engine` wurde der Eintrag auch aus `Cargo.lock` entfernt, damit `cargo check --locked` reproduzierbar bleibt. Die anschließenden Matrix-Läufe sind grün.
+
+
+## Schritt 26 – Spieleseiten vom Tab-Sleeping ausnehmen (18.12.2026)
+
+- [x] Der Sleeping-Entscheider erkennt Spieleseiten mit derselben zentralen `game_engine::is_game_site`-Erkennung, die auch den automatischen Game Mode steuert.
+- [x] Erkannte Spieleseiten bleiben auch als inaktive Hintergrund-Tabs geladen; normale Tabs behalten das bisherige 10-Minuten-Verhalten.
+- [x] Unit-Test ergänzt: Ein ansonsten schlafberechtigter Tab wird bei gesetztem Game-Tab-Merkmal nicht geschlossen.
+- [x] CI vollständig erfolgreich (Run 50243753424: Frontend, Ubuntu, macOS, Windows).
+- [ ] Live-Test mit einer erkannten Spieleseite und einem normalen Hintergrund-Tab durchführen.
+
+
+## Schritt 27 – Plattformfilter: API-Prüfung und Implementierungsplan (18.12.2026)
+
+- [x] CI-Stand: Run 50246977969 für Commit `833c9a38` ist in Frontend, Ubuntu, macOS und Windows erfolgreich.
+- [x] macOS-API verifiziert: `WKContentRuleListStore` kompiliert und speichert Content-Rule-Listen; die Regeln werden pro Webview über `WKUserContentController.addContentRuleList` aktiviert. Das ist derselbe JSON-Regelansatz wie beim bestehenden Linux-Filter, benötigt aber einen eigenen Objective-C-Runtime-Adapter (z. B. `objc2-web-kit`) und Main-Thread-/Lebensdauerbehandlung.
+- [x] Windows-API verifiziert: WebView2 löst `WebResourceRequested` nur für zuvor registrierte URL-/Resource-Context-Filter aus. Der Handler kann die angeforderte Ressource über die Response-API ersetzen bzw. blockieren. Für die Andromeda-Logik müssen ResourceContext, Request-URL und First-Party-/Referer-Kontext sauber auf `network-engine` abgebildet werden.
+- [ ] macOS-Adapter in `native/webkit-filter` implementieren und mit frischen/persistierten Profilen testen.
+- [ ] Windows-Adapter in `native/webkit-filter` implementieren; Event-Handler-Lebensdauer, COM-Fehlerpfade und Blockantwort testen.
+- [ ] Auf beiden Plattformen Standard/Strikt/Aus, pro-Seite-Ausnahme, Redirects und Unterressourcen live testen.
+
+API-Referenzen:
+- Apple: https://developer.apple.com/documentation/webkit/wkcontentruleliststore
+- Apple: https://developer.apple.com/documentation/webkit/wkusercontentcontroller/add(_:)
+- Microsoft: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2
+- Rust: https://docs.rs/webview2-com/0.39.1/webview2_com/struct.WebResourceRequestedEventHandler.html
+- Rust: https://docs.rs/objc2-web-kit/latest/objc2_web_kit/struct.WKUserContentController.html
+
+
+## Schritt 28 – WebKit-Regelumfang regressionssicher geprüft (18.12.2026)
+
+- [x] Neuer Test in `network-engine` prüft, dass Standard-Regeln keine Dokumentnavigationen blockieren.
+- [x] Der Test prüft zusätzlich, dass Strikt eine Drittanbieter-Blockregel mit den vorgesehenen Ressourcentypen einschließlich Skripten und Dokumenten ergänzt.
+- [x] Die zusätzlichen Strikt-Regeln ersetzen die bestehenden Standardregeln nicht.
+- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Rust/Ubuntu, Rust/Windows und Rust/macOS erfolgreich.
+- [ ] Native Filteradapter für Windows und macOS implementieren; dieser Test deckt nur die gemeinsame Regelgenerierung ab.
+
+
+## Schritt 29 – Nutzerkonfigurierbare Datenschutz- und Inhaltskontrolle (18.12.2026)
+
+- [x] Verbindliches Produktkonzept in `PRIVACY-UND-INHALTSKONTROLLE.md` angelegt.
+- [x] Anforderungen für globale Schieberegler und Website-Ausnahmen festgehalten: JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC, Fingerprinting, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads.
+- [x] Schutzprofile Aus/Standard/Strikt/Benutzerdefiniert und sichere Standardwerte festgelegt.
+- [x] Werbe-/Trackerfilter, EasyList/EasyPrivacy, kosmetische Regeln und Cookie-Banner-Regeln als getrennte Arbeitspakete festgelegt.
+- [x] YouTube als ausdrückliches Regressionstestziel aufgenommen; gemeinsame Video-/Werbehosts dürfen nicht pauschal blockiert werden.
+- [ ] Policy-Modell, verschlüsselte Persistenz, IPC und echte native Durchsetzung implementieren. Konzeptdatei ist noch keine implementierte Funktion.
+- [ ] Plattformadapter, Filterlistenaktualisierung und YouTube-Tests umsetzen.
+
+
+## Schritt 30 – Grundmodell für nutzerkonfigurierbare Privacy-Policies (18.12.2026)
+
+- [x] Neue Datei `gaming-browser/crates/network-engine/src/privacy.rs` mit typisierten globalen Einstellungen angelegt.
+- [x] Sichere Defaults definiert: Drittanbieter-Cookies, Pop-ups, Autoplay, Zwischenablage, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads standardmäßig aus; Werbung/Tracker-Schutz und Fingerprinting-Schutz standardmäßig an.
+- [x] Origin-basierte Website-Ausnahmen umgesetzt (Schema, Host und Port; Pfad/Query spielen keine Rolle).
+- [x] Effektive Einstellungen werden feldweise aus globaler Vorgabe und expliziten Website-Ausnahmen aufgelöst.
+- [x] Entfernen einer Website-Ausnahme stellt die globale Vorgabe wieder her; nicht-HTTP(S)-URLs können keine Ausnahme erhalten.
+- [x] Fünf Unit-Tests für Defaults, selektive Overrides, Origin-Abgrenzung, Widerruf und ungültige Schemes ergänzt.
+- [x] Policy in browser-host integrieren, verschlüsselt speichern und über typisierte IPC-Kommandos erreichbar machen.
+- [x] UI-Regler für alle 17 Policy-Felder ergänzen; Oberfläche weist sichtbar darauf hin, dass native Durchsetzung noch fehlt.
+- [ ] Native Plattformadapter müssen jede sichtbare Einstellung tatsächlich durchsetzen; bis dahin keine UI-Freigabe vortäuschen.
+- [ ] CI für die beiden Policy-Commits abwarten und eventuelle Format-/Clippy-/Testfehler korrigieren.
+
+
+## Schritt 31 – Verschlüsselte Speicherung der Privacy-Policy (18.12.2026)
+
+- [x] Browser-Host lädt die globale Privacy-Policy und Website-Ausnahmen aus `privacy.json` neben der Sitzung.
+- [x] Änderungen an globalen Einstellungen und Origin-Ausnahmen können über typisierte Host-Methoden gesetzt werden.
+- [x] Speicherung nutzt den vorhandenen ChaCha20-Poly1305-Schlüssel und das atomare Schreiben mit Besitzerrechten; ohne Schlüssel (Testmodus) bleibt die Ablage unverschlüsselt.
+- [x] Im Privatmodus werden Änderungen an der Policy nicht auf die Festplatte geschrieben.
+- [x] Regressionstest prüft den `ANDV1`-Verschlüsselungsheader, dass der Website-Host nicht im Chiffrat lesbar ist und dass die Policy korrekt wiederhergestellt wird.
+- [x] IPC-Kommandos und TypeScript-Vertrag ergänzen, damit die Oberfläche die Policy lesen und ändern kann.
+- [ ] Native Webview-Adapter müssen die Einstellungen durchsetzen; bis dahin keine UI-Regler als funktionsfähig ausgeben.
+- [x] IPC- und UI-Änderungen in der CI prüfen; Ergebnis nach dem letzten Commit ergänzen.
+
+
+## Schritt 32 – Privacy-Policy über IPC erreichbar (18.12.2026)
+
+- [x] IPC-Vertrag um `getPrivacyPolicy`, `setGlobalPrivacySettings` und `setSitePrivacyOverrides` erweitert.
+- [x] Antwort liefert die vollständige gespeicherte Policy einschließlich globaler Werte und Origin-Ausnahmen.
+- [x] Website-Ausnahmen werden im Host erneut als HTTP(S)-URL validiert; ungültige Adressen werden abgelehnt.
+- [x] TypeScript-Vertrag um passende Privacy-Typen und Commands erweitert.
+- [ ] Oberfläche muss die Commands nutzen; native Durchsetzung bleibt separat erforderlich.
+- [ ] CI für diesen Schritt abwarten.
+
+
+## Schritt 33 – Privacy-Einstellungen in der Oberfläche (18.12.2026)
+
+- [x] Einstellungen laden die gespeicherte Privacy-Policy über `getPrivacyPolicy`.
+- [x] Alle 17 Felder sind einzeln schaltbar und werden über `setGlobalPrivacySettings` gespeichert.
+- [x] Speichern-/Fehlerzustände werden in der Oberfläche angezeigt.
+- [x] Im Privatmodus sind dauerhafte Änderungen an den globalen Einstellungen deaktiviert.
+- [x] Die Oberfläche kennzeichnet ausdrücklich, dass die Schalter derzeit nur Vorgaben speichern und noch keine native Schutzwirkung haben.
+- [ ] Website-spezifische Ausnahmen mit eigener UI ergänzen.
+- [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
+- [ ] CI für die UI- und CSS-Änderungen abwarten.
+
+- 19.12. (Schritt 18, Review durch Claude): Der parallel entstandene Branch `work/andromeda-tab-sleep-ui` (≈45 Commits vom 17./18.12.: Anzeige schlafender/angehefteter/stummer Tabs, Game-/angeheftete Tabs schlafen nie, Berechtigungssperre per Tauri `on_permission_request` auf allen Plattformen, Privacy-Policy-Modell + verschlüsselte Speicherung + Einstellungs-UI, Strikt-fail-closed-Tests) wurde geprüft und gemergt: fmt/clippy/alle Rust-Tests/tsc/lint/build grün, CI grün, Live-Smoke-Test in Xvfb (Tab schläft ein, Mond-Symbol in der Tab-Leiste). Nicht erneut live geprüft: Berechtigungssperre mit dem neuen Tauri-Handler, Privacy-Einstellungs-UI.

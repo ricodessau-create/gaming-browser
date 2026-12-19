@@ -12,8 +12,9 @@ use ipc_contract::{
 use library::Library;
 use licensing::{Edition, Feature};
 use network_engine::{
-    BlockReason, ContentBlocker, NavTarget, ResourceType, SearchEngine, ShieldsLevel, Verdict,
-    resolve_input, strip_tracking_params, upgrade_to_https,
+    BlockReason, ContentBlocker, NavTarget, PrivacyPolicy, PrivacySettings, ResourceType,
+    SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict, resolve_input,
+    strip_tracking_params, upgrade_to_https,
 };
 use url::Url;
 use uuid::Uuid;
@@ -29,6 +30,8 @@ pub struct Host {
     private_mode: bool,
     library: Library,
     library_path: Option<PathBuf>,
+    privacy_path: Option<PathBuf>,
+    privacy_policy: PrivacyPolicy,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
     /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
@@ -63,6 +66,13 @@ impl Host {
             .as_deref()
             .and_then(|path| Library::load_with_key(path, key.as_ref()).ok())
             .unwrap_or_default();
+        let privacy_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("privacy.json"));
+        let privacy_policy = privacy_path
+            .as_deref()
+            .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
+            .unwrap_or_default();
 
         Self {
             state,
@@ -74,10 +84,35 @@ impl Host {
             private_mode: false,
             library,
             library_path,
+            privacy_path,
+            privacy_policy,
             library_revision: 0,
             downloads: Vec::new(),
             key,
         }
+    }
+
+    /// Globale und websitebezogene Datenschutzrichtlinien (werden verschlüsselt gespeichert).
+    pub fn privacy_policy(&self) -> &PrivacyPolicy {
+        &self.privacy_policy
+    }
+
+    pub fn set_global_privacy_settings(&mut self, settings: PrivacySettings) {
+        self.privacy_policy.global = settings;
+        self.persist_privacy_policy();
+    }
+
+    pub fn set_site_privacy_overrides(
+        &mut self,
+        url: &Url,
+        overrides: Option<SitePrivacyOverrides>,
+    ) -> Result<String, String> {
+        let origin = self
+            .privacy_policy
+            .set_site_overrides(url, overrides)
+            .map_err(str::to_string)?;
+        self.persist_privacy_policy();
+        Ok(origin)
     }
 
     /// Beginnt einen Download: prüft die Quelle und bereinigt den Dateinamen. `None` = ablehnen.
@@ -151,6 +186,22 @@ impl Host {
     fn apply(&mut self, command: Command) -> Result<Response, String> {
         match command {
             Command::GetState => return Ok(self.snapshot()),
+
+            Command::GetPrivacyPolicy => {
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
+
+            Command::SetGlobalPrivacySettings { settings } => {
+                self.set_global_privacy_settings(settings);
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
+
+            Command::SetSitePrivacyOverrides { url, overrides } => {
+                let url = Url::parse(&url)
+                    .map_err(|error| format!("Ungültige Website-Adresse: {error}"))?;
+                self.set_site_privacy_overrides(&url, overrides)?;
+                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+            }
 
             Command::EvaluateRequest {
                 url,
@@ -465,6 +516,15 @@ impl Host {
         }
     }
 
+    fn persist_privacy_policy(&self) {
+        if self.private_mode {
+            return;
+        }
+        if let Some(path) = &self.privacy_path {
+            let _ = save_privacy_policy(path, &self.privacy_policy, self.key.as_ref());
+        }
+    }
+
     fn persist(&self) {
         if self.private_mode {
             return;
@@ -499,6 +559,7 @@ impl Host {
                     is_active: tab.is_active,
                     is_pinned: tab.is_pinned,
                     is_muted: tab.is_muted,
+                    is_sleeping: false,
                     can_go_back: tab.can_go_back,
                     can_go_forward: tab.can_go_forward,
                     is_loading: tab.navigation_state == NavigationState::Loading,
@@ -533,6 +594,31 @@ impl Host {
             active_host,
         })
     }
+}
+
+fn load_privacy_policy(
+    path: &std::path::Path,
+    key: Option<&secure_store::Key>,
+) -> Result<PrivacyPolicy, String> {
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let plaintext = match key {
+        Some(key) => secure_store::open(key, &bytes).map_err(|error| error.to_string())?,
+        None => bytes,
+    };
+    serde_json::from_slice(&plaintext).map_err(|error| error.to_string())
+}
+
+fn save_privacy_policy(
+    path: &std::path::Path,
+    policy: &PrivacyPolicy,
+    key: Option<&secure_store::Key>,
+) -> Result<(), String> {
+    let plaintext = serde_json::to_vec(policy).map_err(|error| error.to_string())?;
+    let bytes = match key {
+        Some(key) => secure_store::seal(key, &plaintext).map_err(|error| error.to_string())?,
+        None => plaintext,
+    };
+    secure_store::write_atomic_private(path, &bytes).map_err(|error| error.to_string())
 }
 
 fn now_secs() -> u64 {
@@ -614,6 +700,38 @@ mod tests {
     }
 
     #[test]
+    fn privacy_policy_is_encrypted_and_restored() {
+        let dir = std::env::temp_dir().join(format!("andromeda-privacy-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("privacy.json");
+        let key = secure_store::Key::generate().unwrap();
+        let mut policy = PrivacyPolicy::default();
+        policy.global.javascript_enabled = false;
+        let site = Url::parse("https://trusted.example/path").unwrap();
+        policy
+            .set_site_overrides(
+                &site,
+                Some(SitePrivacyOverrides {
+                    camera_enabled: Some(true),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+
+        save_privacy_policy(&path, &policy, Some(&key)).unwrap();
+        let stored = std::fs::read(&path).unwrap();
+        assert!(stored.starts_with(b"ANDV1"));
+        assert!(
+            !stored
+                .windows("trusted.example".len())
+                .any(|part| part == b"trusted.example")
+        );
+        assert_eq!(load_privacy_policy(&path, Some(&key)).unwrap(), policy);
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn navigate_resolves_cleans_and_upgrades() {
         let mut host = host();
         let id = active_id(&mut host);
@@ -665,6 +783,40 @@ mod tests {
         }));
         assert!(!off.game_mode_enabled);
         assert_eq!(off.game_ram_limit_mb, None);
+    }
+
+    #[test]
+    fn shields_fail_closed_only_in_strict_mode() {
+        let mut host = host();
+
+        assert!(
+            !host.shields_fail_closed(),
+            "Standardmodus bleibt kompatibel"
+        );
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Strict,
+        });
+        assert!(
+            host.shields_fail_closed(),
+            "Strikt muss bei Filterfehlern sperren"
+        );
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Off,
+        });
+        assert!(
+            !host.shields_fail_closed(),
+            "Aus darf nicht als strikt gelten"
+        );
+
+        host.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Standard,
+        });
+        assert!(
+            !host.shields_fail_closed(),
+            "Standard darf nicht als strikt gelten"
+        );
     }
 
     #[test]

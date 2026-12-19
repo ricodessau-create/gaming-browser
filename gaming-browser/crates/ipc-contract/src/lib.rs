@@ -5,6 +5,7 @@
 //! Tab-IDs werden als Strings übertragen. Die Typen in
 //! `apps/desktop/src/bridge/contract.ts` spiegeln diese Datei.
 
+use network_engine::{PrivacyPolicy, PrivacySettings, SitePrivacyOverrides};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +128,14 @@ pub enum Command {
     SetPrivateMode {
         enabled: bool,
     },
+    GetPrivacyPolicy,
+    SetGlobalPrivacySettings {
+        settings: PrivacySettings,
+    },
+    SetSitePrivacyOverrides {
+        url: String,
+        overrides: Option<SitePrivacyOverrides>,
+    },
     /// Eine Netzwerkanfrage einer Seite bewerten (Werbe-/Tracker-Blocker).
     EvaluateRequest {
         url: String,
@@ -189,6 +198,7 @@ pub struct TabDto {
     pub is_active: bool,
     pub is_pinned: bool,
     pub is_muted: bool,
+    pub is_sleeping: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub is_loading: bool,
@@ -227,6 +237,7 @@ pub struct StateDto {
 )]
 pub enum Response {
     State(StateDto),
+    PrivacyPolicy(PrivacyPolicy),
     Suggestions {
         items: Vec<SuggestionDto>,
     },
@@ -250,6 +261,24 @@ pub enum Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_dto_serializes_sleeping_state_as_camel_case() {
+        let tab = TabDto {
+            id: "tab-1".into(),
+            title: "Example".into(),
+            url: "https://example.com".into(),
+            is_active: false,
+            is_pinned: false,
+            is_muted: false,
+            is_sleeping: true,
+            can_go_back: false,
+            can_go_forward: false,
+            is_loading: false,
+        };
+        let value = serde_json::to_value(tab).unwrap();
+        assert!(value["isSleeping"].as_bool().unwrap());
+    }
 
     #[test]
     fn commands_use_tagged_camel_case_json() {

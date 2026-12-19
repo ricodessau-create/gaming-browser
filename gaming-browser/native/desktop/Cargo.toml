@@ -20,6 +20,7 @@ serde_json.workspace = true
 url.workspace = true
 browser-host.workspace = true
 downloads.workspace = true
+game-engine.workspace = true
 secure-store = { path = "../../crates/secure-store" }
 ipc-contract.workspace = true
 licensing.workspace = true

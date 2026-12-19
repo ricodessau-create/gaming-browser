@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { groupByDay, groupByFolder, matchesQuery, type Group } from "../lib/groupHistory";
 import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
-import type { BookmarkItem, Command, HistoryItem, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+import type { BookmarkItem, Command, HistoryItem, PrivacyPolicy, PrivacySettings, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 import { sendCommand } from "../bridge/transport";
 
 type PanelProps = {
@@ -124,7 +124,65 @@ const ENGINES: Array<{ engine: SearchEngine; label: string }> = [
   { engine: "bing", label: "Bing" }
 ];
 
+const PRIVACY_CONTROLS: Array<{ key: keyof PrivacySettings; label: string; detail: string }> = [
+  { key: "javascriptEnabled", label: "JavaScript", detail: "Erforderlich für viele moderne Websites." },
+  { key: "cookiesEnabled", label: "Cookies", detail: "Anmeldung und Website-Einstellungen." },
+  { key: "thirdPartyCookiesEnabled", label: "Drittanbieter-Cookies", detail: "Cookies über Website-Grenzen hinweg." },
+  { key: "imagesEnabled", label: "Bilder", detail: "Bilder auf Websites laden." },
+  { key: "popupsEnabled", label: "Pop-ups", detail: "Zusätzliche Fenster und Dialoge." },
+  { key: "autoplayEnabled", label: "Automatische Wiedergabe", detail: "Medien ohne vorherige Aktion starten." },
+  { key: "clipboardEnabled", label: "Zwischenablage", detail: "Websites Zugriff auf Kopieren und Einfügen erlauben." },
+  { key: "webrtcEnabled", label: "WebRTC", detail: "Direkte Echtzeitverbindungen ermöglichen." },
+  { key: "fingerprintingProtection", label: "Fingerprinting-Schutz", detail: "Techniken zur Wiedererkennung erschweren." },
+  { key: "cameraEnabled", label: "Kamera", detail: "Kamera-Zugriff durch Websites." },
+  { key: "microphoneEnabled", label: "Mikrofon", detail: "Mikrofon-Zugriff durch Websites." },
+  { key: "locationEnabled", label: "Standort", detail: "Standortfreigabe durch Websites." },
+  { key: "notificationsEnabled", label: "Benachrichtigungen", detail: "Website-Benachrichtigungen erlauben." },
+  { key: "automaticDownloadsEnabled", label: "Automatische Downloads", detail: "Downloads ohne direkte Nutzeraktion." },
+  { key: "adBlockingEnabled", label: "Werbeblocker", detail: "Werbenetzwerke und Anzeigen blockieren." },
+  { key: "trackerBlockingEnabled", label: "Tracker-Schutz", detail: "Bekannte Tracking-Dienste blockieren." },
+  { key: "youtubeFilteringEnabled", label: "YouTube-Filter", detail: "Gezielte Filter; keine Garantie gegen jede Werbung." }
+];
+
 export function SettingsPanel({ state, send }: PanelProps) {
+  const [privacy, setPrivacy] = useState<PrivacyPolicy | null>(null);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void sendCommand({ type: "getPrivacyPolicy" })
+      .then((response) => {
+        if (cancelled) return;
+        if (response.type === "privacyPolicy") {
+          setPrivacy(response.payload);
+          setPrivacyError(null);
+        } else if (response.type === "error") {
+          setPrivacyError(response.payload.message);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPrivacyError("Datenschutzeinstellungen konnten nicht geladen werden.");
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  async function updatePrivacy(key: keyof PrivacySettings, enabled: boolean) {
+    if (!privacy || savingPrivacy) return;
+    const settings = { ...privacy.global, [key]: enabled };
+    setSavingPrivacy(true);
+    setPrivacyError(null);
+    try {
+      const response = await sendCommand({ type: "setGlobalPrivacySettings", payload: { settings } });
+      if (response.type === "privacyPolicy") setPrivacy(response.payload);
+      else if (response.type === "error") setPrivacyError(response.payload.message);
+    } catch {
+      setPrivacyError("Änderung konnte nicht gespeichert werden.");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  }
+
   return (
     <div className="panel">
       <div className="panel-heading">
@@ -167,6 +225,46 @@ export function SettingsPanel({ state, send }: PanelProps) {
             : "Aus: Die Sitzung wird lokal gesichert (nur für dich lesbar)."}
         </small>
       </div>
+
+      <section className="privacy-settings" aria-labelledby="privacy-settings-title">
+        <div className="panel-heading">
+          <strong id="privacy-settings-title">Datenschutz & Website-Inhalte</strong>
+        </div>
+        <p className="panel-help">
+          Diese Schalter speichern deine gewünschten Richtlinien verschlüsselt. Die native
+          Durchsetzung in den Webseiten-Webviews ist noch in Arbeit – Änderungen haben
+          derzeit noch keine Schutzwirkung.
+        </p>
+        {privacyError && <small role="alert">{privacyError}</small>}
+        {!privacy && !privacyError && <small>Datenschutzrichtlinie wird geladen …</small>}
+        {privacy && (
+          <div className="privacy-control-list">
+            {PRIVACY_CONTROLS.map(({ key, label, detail }) => (
+              <label className="panel-row privacy-control" key={key}>
+                <span>
+                  <strong>{label}</strong>
+                  <small>{detail}</small>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label={label}
+                  aria-checked={privacy.global[key]}
+                  disabled={savingPrivacy || state.privateMode}
+                  className={`toggle ${privacy.global[key] ? "enabled" : ""}`}
+                  onClick={() => void updatePrivacy(key, !privacy.global[key])}
+                >
+                  <span />
+                </button>
+              </label>
+            ))}
+          </div>
+        )}
+        {state.privateMode && (
+          <small>Im Privatmodus sind dauerhafte Änderungen an diesen Einstellungen gesperrt.</small>
+        )}
+        {savingPrivacy && <small role="status">Speichere …</small>}
+      </section>
 
       <ClearDataButton send={send} />
     </div>

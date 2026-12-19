@@ -3,6 +3,17 @@
 export type ShieldsLevel = "off" | "standard" | "strict";
 export type SearchEngine = "duckDuckGo" | "brave" | "google" | "bing";
 
+export type PrivacySettings = {
+  javascriptEnabled: boolean; cookiesEnabled: boolean; thirdPartyCookiesEnabled: boolean;
+  imagesEnabled: boolean; popupsEnabled: boolean; autoplayEnabled: boolean; clipboardEnabled: boolean;
+  webrtcEnabled: boolean; fingerprintingProtection: boolean; cameraEnabled: boolean;
+  microphoneEnabled: boolean; locationEnabled: boolean; notificationsEnabled: boolean;
+  automaticDownloadsEnabled: boolean; adBlockingEnabled: boolean; trackerBlockingEnabled: boolean;
+  youtubeFilteringEnabled: boolean;
+};
+export type SitePrivacyOverrides = { [K in keyof PrivacySettings]?: boolean | null };
+export type PrivacyPolicy = { global: PrivacySettings; sites: Record<string, SitePrivacyOverrides> };
+
 export type Command =
   | { type: "getState" }
   | { type: "createTab"; payload: { url?: string | null } }
@@ -36,6 +47,9 @@ export type Command =
   | { type: "reload"; payload: { tabId: string } }
   | { type: "setSearchEngine"; payload: { engine: SearchEngine } }
   | { type: "setPrivateMode"; payload: { enabled: boolean } }
+  | { type: "getPrivacyPolicy" }
+  | { type: "setGlobalPrivacySettings"; payload: { settings: PrivacySettings } }
+  | { type: "setSitePrivacyOverrides"; payload: { url: string; overrides: SitePrivacyOverrides | null } }
   | {
       type: "evaluateRequest";
       payload: { url: string; sourceUrl: string; resource: string };
@@ -48,6 +62,7 @@ export type TabDto = {
   isActive: boolean;
   isPinned: boolean;
   isMuted: boolean;
+  isSleeping: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   isLoading: boolean;
@@ -83,6 +98,7 @@ export type BookmarkItem = { id: string; title: string; url: string; folder: str
 
 export type Response =
   | { type: "state"; payload: StateDto }
+  | { type: "privacyPolicy"; payload: PrivacyPolicy }
   | { type: "suggestions"; payload: { items: Suggestion[] } }
   | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
   | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
