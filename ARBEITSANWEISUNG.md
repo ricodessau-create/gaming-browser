@@ -293,3 +293,5 @@ API-Referenzen:
 - [ ] Website-spezifische Ausnahmen mit eigener UI ergänzen.
 - [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
 - [ ] CI für die UI- und CSS-Änderungen abwarten.
+
+- 19.12. (Schritt 18, Review durch Claude): Der parallel entstandene Branch `work/andromeda-tab-sleep-ui` (≈45 Commits vom 17./18.12.: Anzeige schlafender/angehefteter/stummer Tabs, Game-/angeheftete Tabs schlafen nie, Berechtigungssperre per Tauri `on_permission_request` auf allen Plattformen, Privacy-Policy-Modell + verschlüsselte Speicherung + Einstellungs-UI, Strikt-fail-closed-Tests) wurde geprüft und gemergt: fmt/clippy/alle Rust-Tests/tsc/lint/build grün, CI grün, Live-Smoke-Test in Xvfb (Tab schläft ein, Mond-Symbol in der Tab-Leiste). Nicht erneut live geprüft: Berechtigungssperre mit dem neuen Tauri-Handler, Privacy-Einstellungs-UI.
