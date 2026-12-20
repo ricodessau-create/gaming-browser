@@ -17,5 +17,7 @@ pub fn apply<W>(
     _rules: Option<(String, String)>,
     done: impl FnOnce(bool) + 'static,
 ) {
-    done(true);
+    // Ohne nativen Adapter darf ein vorhandener Filter niemals als installiert gelten.
+    // `false` hält den Aufrufer im Strikt-Modus fail-closed; ohne Regeln ist alles korrekt.
+    done(_rules.is_none());
 }
