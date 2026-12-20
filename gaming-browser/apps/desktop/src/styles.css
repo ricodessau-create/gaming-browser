@@ -1248,3 +1248,41 @@ input:focus-visible {
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+.privacy-site-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.privacy-origin {
+  overflow-wrap: anywhere;
+  color: #aab8df;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10px;
+}
+.privacy-site-control {
+  align-items: center;
+}
+.privacy-site-control > span {
+  flex: 1;
+  min-width: 0;
+}
+.privacy-site-control > span strong {
+  color: #e8eaf6;
+  font-size: 11px;
+}
+.privacy-site-control select {
+  min-width: 88px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-light);
+  color: #eef1ff;
+  font-size: 11px;
+}
+.privacy-site-control select:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
