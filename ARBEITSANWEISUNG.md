@@ -15,7 +15,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
 - [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
 - [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
-- [x] CI-Lauf 50321768544 für Commit `87745f0a`: Frontend, Ubuntu, Windows und macOS erfolgreich; unter Ubuntu zusätzlich Rust-Tests und Clippy erfolgreich. Dieser Lauf deckt die danach ergänzte Website-Ausnahmen-UI noch nicht ab.
+- [x] CI-Lauf 50655778866 für Commit `4ac9aae1`: Frontend, Ubuntu, Windows und macOS erfolgreich (20.12.2026); damit ist auch die erste Linux-Privacy-Durchsetzung auf allen CI-Zielplattformen kompilierbar. Native Live-Tests unter Windows/macOS bleiben offen.
 
 ## Noch zu erledigen – Priorität
 
@@ -48,7 +48,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
 ### Qualitätssicherung
-- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern; CI für den Linux-Adapter aus Schritt 35 abwarten.
+- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern; CI für den Linux-Adapter aus Schritt 35 ist mit Run 50655778866 grün; Linux-Live-Tests und weitere Plattformadapter bleiben offen.
 - [ ] CI auf Ubuntu, Windows und macOS grün halten.
 - [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
 
@@ -127,7 +127,7 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - [x] Linux/WebKitGTK setzt JavaScript-Aktivierung, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups direkt über `WebKitSettings`.
 - [x] Richtlinien werden beim Erzeugen einer Webview, bei Navigation auf eine andere Origin und bei späteren Host-Synchronisierungen erneut angewendet.
 - [x] UI-Warnhinweis korrigiert: vier Linux-Funktionen sind nativ aktiv; restliche Felder sowie Windows/macOS bleiben offen.
-- [ ] Prüfen, ob die installierte WebKitGTK-Version die verwendeten Einstellungen unterstützt und ob alle Methoden im gepinnten Rust-Crate verfügbar sind; CI und Linux-Live-Test abwarten.
+- [x] Gepinnte WebKitGTK-Rust-APIs kompilieren in CI auf Ubuntu; Windows- und macOS-CI bleiben ebenfalls grün. Ein separater Linux-Live-Test der vier Schalter ist weiterhin offen.
 - [ ] Tests für globale Werte, Website-Ausnahmen und sofortige Änderung bestehender Webviews ergänzen.
 - [ ] Cookies/Drittanbieter-Cookies, Autoplay, WebRTC, Geräteberechtigungen, Download-Policy, Ads/Tracker und Windows/macOS-Adapter implementieren.
 
@@ -137,8 +137,8 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - [x] Für alle 17 Policy-Felder kann die aktive Website auf „Global“, „An“ oder „Aus“ gesetzt werden.
 - [x] „Global“ entfernt nur das jeweilige Override; wenn keine Overrides verbleiben, wird der Origin-Eintrag vollständig entfernt.
 - [x] Änderungen laufen über setSitePrivacyOverrides und werden nach erfolgreicher Host-Antwort aus der gespeicherten Policy aktualisiert.
-- [x] Website-Ausnahmen sind im Privatmodus gesperrt; UI weist weiterhin darauf hin, dass gespeicherte Policy-Werte mangels nativer Durchsetzung noch keine Schutzwirkung haben.
-- [ ] TypeScript/ESLint/Produktionsbuild und Rust-CI für diesen Schritt abwarten.
+- [x] Website-Ausnahmen sind im Privatmodus gesperrt; UI weist weiterhin darauf hin, dass nur die vier Linux-Schalter nativ wirken; andere Policy-Werte und Plattformen bleiben offen.
+- [x] CI-Lauf 50655778866: Frontend, Ubuntu, Windows und macOS erfolgreich.
 - [ ] Native Durchsetzung und plattformspezifische Tests bleiben zwingend offen.
 
 ## Nächste Schritte
@@ -313,7 +313,7 @@ API-Referenzen:
 - [x] Alle 17 Felder sind einzeln schaltbar und werden über `setGlobalPrivacySettings` gespeichert.
 - [x] Speichern-/Fehlerzustände werden in der Oberfläche angezeigt.
 - [x] Im Privatmodus sind dauerhafte Änderungen an den globalen Einstellungen deaktiviert.
-- [x] Die Oberfläche kennzeichnet ausdrücklich, dass die Schalter derzeit nur Vorgaben speichern und noch keine native Schutzwirkung haben.
+- [x] Die Oberfläche kennzeichnet den Plattformstand: vier Linux-Schalter werden nativ durchgesetzt; die übrigen Werte und Windows/macOS sind noch nicht umgesetzt.
 - [x] Website-spezifische Ausnahmen werden für die aktive HTTP(S)-Origin einzeln als Global/An/Aus konfiguriert; leere Ausnahmen werden entfernt.
 - [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
 - [x] CI-Lauf 50608288750 enthält den vorherigen Stand mit Website-Ausnahmen-UI; alle vier Jobs erfolgreich.
