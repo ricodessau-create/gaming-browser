@@ -32,8 +32,11 @@ fn main() -> io::Result<()> {
         .as_ref()
         .map(|path| {
             let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-            secure_store::default_key(directory)
-                .map_err(|error| io::Error::other(format!("Sicherer Speicherschlüssel nicht verfügbar: {error}")))
+            secure_store::default_key(directory).map_err(|error| {
+                io::Error::other(format!(
+                    "Sicherer Speicherschlüssel nicht verfügbar: {error}"
+                ))
+            })
         })
         .transpose()?;
     let mut host = Host::with_key(session_path, Edition::Free, key);
