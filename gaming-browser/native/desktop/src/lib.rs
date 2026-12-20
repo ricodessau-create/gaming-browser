@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
-use network_engine::{strip_tracking_params, upgrade_to_https};
+use network_engine::{PrivacySettings, strip_tracking_params, upgrade_to_https};
 use tauri::webview::{
     DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder,
 };
@@ -296,6 +296,7 @@ fn create_page(
         LogicalSize::new(bounds.width, bounds.height),
     ) {
         Ok(webview) => {
+            apply_page_privacy(&webview, &effective_privacy_settings(app, &tab.url));
             install_shields(
                 app,
                 &webview,
@@ -408,6 +409,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             }
             Some(last) if last != tab.url => {
                 if let (Some(webview), Ok(url)) = (app.get_webview(&name), tab.url.parse::<Url>()) {
+                    apply_page_privacy(&webview, &effective_privacy_settings(app, &tab.url));
                     let _ = webview.navigate(url);
                 }
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
@@ -434,6 +436,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         }
 
         if let Some(webview) = app.get_webview(&name) {
+            // Änderungen an globalen oder Website-Regeln auf bestehende Webviews übertragen.
+            apply_page_privacy(&webview, &effective_privacy_settings(app, &tab.url));
             match bounds {
                 Some(bounds) if tab.is_active => {
                     place(&webview, bounds);
@@ -445,6 +449,38 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             }
         }
     }
+}
+
+/// Löst die effektive Policy für die URL auf (globale Werte plus Origin-Ausnahme).
+fn effective_privacy_settings(app: &AppHandle, page_url: &str) -> PrivacySettings {
+    let Ok(url) = Url::parse(page_url) else {
+        return PrivacySettings::default();
+    };
+    let state = app.state::<AppState>();
+    lock(&state.host).privacy_policy().settings_for(&url)
+}
+
+/// Setzt die von WebKitGTK direkt unterstützten Privacy-Schalter auf der Seiten-Webview.
+/// Nicht unterstützte Felder bleiben ausdrücklich ohne Wirkung und werden nicht simuliert.
+#[cfg(target_os = "linux")]
+fn apply_page_privacy(webview: &Webview, policy: &PrivacySettings) {
+    use webkit2gtk::{SettingsExt, WebViewExt};
+    let policy = policy.clone();
+    if let Err(error) = webview.with_webview(move |platform| {
+        if let Some(settings) = platform.inner().settings() {
+            settings.set_enable_javascript(policy.javascript_enabled);
+            settings.set_auto_load_images(policy.images_enabled);
+            settings.set_javascript_can_access_clipboard(policy.clipboard_enabled);
+            settings.set_javascript_can_open_windows_automatically(policy.popups_enabled);
+        }
+    }) {
+        eprintln!("Privacy-Policy konnte nicht auf WebKitGTK angewendet werden: {error}");
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_page_privacy(_webview: &Webview, _policy: &PrivacySettings) {
+    // Native Policy-Adapter für WebView2 und WKWebView folgen separat.
 }
 
 /// Schaltet den Ton einer Seiten-Webview stumm (nur Linux/WebKitGTK; sonst wirkungslos).
