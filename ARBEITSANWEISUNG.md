@@ -121,16 +121,6 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 
 
 
-## Schritt 35 – Erste native Privacy-Durchsetzung unter Linux (20.12.2026)
-
-- [x] Effektive Privacy-Einstellungen werden pro Tab-URL aus globalen Vorgaben und Origin-Ausnahmen aufgelöst.
-- [x] Linux/WebKitGTK setzt JavaScript-Aktivierung, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups direkt über `WebKitSettings`.
-- [x] Richtlinien werden beim Erzeugen einer Webview, bei Navigation auf eine andere Origin und bei späteren Host-Synchronisierungen erneut angewendet.
-- [x] UI-Warnhinweis korrigiert: vier Linux-Funktionen sind nativ aktiv; restliche Felder sowie Windows/macOS bleiben offen.
-- [x] Gepinnte WebKitGTK-Rust-APIs kompilieren in CI auf Ubuntu; Windows- und macOS-CI bleiben ebenfalls grün. Ein separater Linux-Live-Test der vier Schalter ist weiterhin offen.
-- [ ] Tests für globale Werte, Website-Ausnahmen und sofortige Änderung bestehender Webviews ergänzen.
-- [ ] Cookies/Drittanbieter-Cookies, Autoplay, WebRTC, Geräteberechtigungen, Download-Policy, Ads/Tracker und Windows/macOS-Adapter implementieren.
-
 ## Schritt 34 – Website-spezifische Privacy-Ausnahmen in der UI (20.12.2026)
 
 - [x] Aktive Tab-URL wird sicher auf eine HTTP(S)-Origin normalisiert; interne/nicht-web URLs erhalten keine Website-Ausnahme-Steuerung.
@@ -140,6 +130,16 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - [x] Website-Ausnahmen sind im Privatmodus gesperrt; UI weist weiterhin darauf hin, dass nur die vier Linux-Schalter nativ wirken; andere Policy-Werte und Plattformen bleiben offen.
 - [x] CI-Lauf 50655778866: Frontend, Ubuntu, Windows und macOS erfolgreich.
 - [ ] Native Durchsetzung und plattformspezifische Tests bleiben zwingend offen.
+
+## Schritt 35 – Erste native Privacy-Durchsetzung unter Linux (20.12.2026)
+
+- [x] Effektive Privacy-Einstellungen werden pro Tab-URL aus globalen Vorgaben und Origin-Ausnahmen aufgelöst.
+- [x] Linux/WebKitGTK setzt JavaScript-Aktivierung, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups direkt über `WebKitSettings`.
+- [x] Richtlinien werden beim Erzeugen einer Webview, bei Navigation auf eine andere Origin und bei späteren Host-Synchronisierungen erneut angewendet.
+- [x] UI-Warnhinweis korrigiert: vier Linux-Funktionen sind nativ aktiv; restliche Felder sowie Windows/macOS bleiben offen.
+- [x] Gepinnte WebKitGTK-Rust-APIs kompilieren in CI auf Ubuntu; Windows- und macOS-CI bleiben ebenfalls grün. Ein separater Linux-Live-Test der vier Schalter ist weiterhin offen.
+- [ ] Tests für globale Werte, Website-Ausnahmen und sofortige Änderung bestehender Webviews ergänzen.
+- [ ] Cookies/Drittanbieter-Cookies, Autoplay, WebRTC, Geräteberechtigungen, Download-Policy, Ads/Tracker und Windows/macOS-Adapter implementieren.
 
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
