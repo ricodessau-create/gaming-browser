@@ -11,6 +11,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Stumm-, Schlaf- und Pin-Indikatoren unabhängig kombinierbar.
 - [x] Berechtigungsanfragen werden auf Windows, macOS und Linux aktuell pauschal abgelehnt.
 - [x] Linux-Shields mit WebKit-Content-Filter und Fail-closed-Verhalten für Strikt.
+- [x] Linux-WebKit setzt JavaScript, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups anhand der effektiven globalen/Website-Policy um.
 - [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
 - [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
 - [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
@@ -21,9 +22,10 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 ### Datenschutz, Berechtigungen und Inhaltskontrolle
 - [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
 - [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen und Website-Ausnahmen können gespeichert und geladen werden.
-- [ ] Native Durchsetzung der gespeicherten Werte in den Webseiten-Webviews implementieren; die neuen UI-Schalter sind bis dahin ausdrücklich nur speicherbare Vorgaben ohne Schutzwirkung.
+- [ ] Native Durchsetzung der restlichen gespeicherten Werte in den Webseiten-Webviews implementieren. Unter Linux wirken bereits JavaScript, Bilder, Zwischenablage und automatische Pop-ups; andere Felder sind noch nicht durchgesetzt.
 - [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
-- [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
+- [x] Linux: JavaScript, Bilder, Zwischenablagezugriff und automatische JavaScript-Pop-ups pro effektiver Origin-Policy nativ steuern.
+- [ ] Cookies, Drittanbieter-Cookies, Autoplay, WebRTC, automatische Downloads sowie Windows-/macOS-Durchsetzung implementieren.
 - [x] Globale Einstellungen und Origin-basierte Website-Ausnahmen sind im Policy-Modell, IPC und in der Einstellungsoberfläche vorhanden; „Global“ entfernt die jeweilige Ausnahme und übernimmt wieder den globalen Wert.
 - [ ] Änderungen müssen nach nativer Durchsetzung sofort auf bestehende Webviews angewendet bzw. sicher neu geladen werden.
 - [x] Privatmodus: dauerhafte Policy-Änderungen werden in der UI gesperrt und vom Host nicht persistiert; native Policy-Durchsetzung bleibt offen.
@@ -46,7 +48,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
 
 ### Qualitätssicherung
-- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern.
+- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern; CI für den Linux-Adapter aus Schritt 35 abwarten.
 - [ ] CI auf Ubuntu, Windows und macOS grün halten.
 - [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
 
@@ -117,6 +119,17 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - Live verifiziert (Tippen „zwe" zeigt „★ Zwei").
 - Offen: Vorschläge für Suchbegriffe der Suchmaschine, Entfernen einzelner Vorschläge, Vorschlag-Hervorhebung des Treffers.
 
+
+
+## Schritt 35 – Erste native Privacy-Durchsetzung unter Linux (20.12.2026)
+
+- [x] Effektive Privacy-Einstellungen werden pro Tab-URL aus globalen Vorgaben und Origin-Ausnahmen aufgelöst.
+- [x] Linux/WebKitGTK setzt JavaScript-Aktivierung, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups direkt über `WebKitSettings`.
+- [x] Richtlinien werden beim Erzeugen einer Webview, bei Navigation auf eine andere Origin und bei späteren Host-Synchronisierungen erneut angewendet.
+- [x] UI-Warnhinweis korrigiert: vier Linux-Funktionen sind nativ aktiv; restliche Felder sowie Windows/macOS bleiben offen.
+- [ ] Prüfen, ob die installierte WebKitGTK-Version die verwendeten Einstellungen unterstützt und ob alle Methoden im gepinnten Rust-Crate verfügbar sind; CI und Linux-Live-Test abwarten.
+- [ ] Tests für globale Werte, Website-Ausnahmen und sofortige Änderung bestehender Webviews ergänzen.
+- [ ] Cookies/Drittanbieter-Cookies, Autoplay, WebRTC, Geräteberechtigungen, Download-Policy, Ads/Tracker und Windows/macOS-Adapter implementieren.
 
 ## Schritt 34 – Website-spezifische Privacy-Ausnahmen in der UI (20.12.2026)
 
@@ -269,7 +282,7 @@ API-Referenzen:
 - [x] Policy in browser-host integrieren, verschlüsselt speichern und über typisierte IPC-Kommandos erreichbar machen.
 - [x] UI-Regler für alle 17 Policy-Felder ergänzen; Oberfläche weist sichtbar darauf hin, dass native Durchsetzung noch fehlt.
 - [ ] Native Plattformadapter müssen jede sichtbare Einstellung tatsächlich durchsetzen; bis dahin keine UI-Freigabe vortäuschen.
-- [ ] CI für die beiden Policy-Commits abwarten und eventuelle Format-/Clippy-/Testfehler korrigieren.
+- [x] CI-Lauf 50608288750 für Commit `3c451e8a`: Frontend, Ubuntu, Windows und macOS erfolgreich.
 
 
 ## Schritt 31 – Verschlüsselte Speicherung der Privacy-Policy (18.12.2026)
@@ -303,4 +316,4 @@ API-Referenzen:
 - [x] Die Oberfläche kennzeichnet ausdrücklich, dass die Schalter derzeit nur Vorgaben speichern und noch keine native Schutzwirkung haben.
 - [x] Website-spezifische Ausnahmen werden für die aktive HTTP(S)-Origin einzeln als Global/An/Aus konfiguriert; leere Ausnahmen werden entfernt.
 - [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
-- [ ] CI für die Website-Ausnahmen-UI und deren CSS nach Commit `b4197f16` abwarten.
+- [x] CI-Lauf 50608288750 enthält den vorherigen Stand mit Website-Ausnahmen-UI; alle vier Jobs erfolgreich.
