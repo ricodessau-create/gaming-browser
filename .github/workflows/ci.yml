@@ -1,14 +1,24 @@
 name: Andromeda CI
 
 on:
+  # Keine CI bei jedem Zwischen-Commit auf Arbeitsbranches.
+  # Entwicklungsprüfungen gezielt über "Run workflow" starten.
   push:
     branches:
       - main
-      - "work/**"
-      - "claude/**"
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE*"
+      - ".gitignore"
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE*"
+      - ".gitignore"
   workflow_dispatch:
 
 permissions:
@@ -24,11 +34,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # PRs und manuelle Abnahme: alle Plattformen. Push auf main: Linux-Schnellprüfung.
       matrix:
-        os:
-          - ubuntu-24.04
-          - windows-latest
-          - macos-latest
+        os: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && fromJSON('["ubuntu-24.04","windows-latest","macos-latest"]') || fromJSON('["ubuntu-24.04"]') }}
 
     steps:
       - name: Checkout
