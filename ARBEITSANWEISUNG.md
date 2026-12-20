@@ -4,7 +4,7 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, aktuell
 Nutzer: Deutsch. **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **Noch zu tun** aufführen.
 
-## Aktueller Stand (18.12.2026)
+## Aktueller Stand (20.12.2026)
 
 - [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks.
 - [x] Tab-Sleeping mit Ausnahmen für aktive, angeheftete, Audio- und Spieleseiten.
@@ -14,18 +14,19 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
 - [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
 - [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
-- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Ubuntu, Windows und macOS erfolgreich.
+- [x] CI-Lauf 50321768544 für Commit `87745f0a`: Frontend, Ubuntu, Windows und macOS erfolgreich; unter Ubuntu zusätzlich Rust-Tests und Clippy erfolgreich. Dieser Lauf deckt die danach ergänzte Website-Ausnahmen-UI noch nicht ab.
 
 ## Noch zu erledigen – Priorität
 
 ### Datenschutz, Berechtigungen und Inhaltskontrolle
 - [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
-- [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen können aus der Oberfläche gelesen und gespeichert werden.
+- [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen und Website-Ausnahmen können gespeichert und geladen werden.
 - [ ] Native Durchsetzung der gespeicherten Werte in den Webseiten-Webviews implementieren; die neuen UI-Schalter sind bis dahin ausdrücklich nur speicherbare Vorgaben ohne Schutzwirkung.
 - [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
 - [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
-- [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
-- [ ] Privatmodus darf keine dauerhaften Policy-Änderungen speichern.
+- [x] Globale Einstellungen und Origin-basierte Website-Ausnahmen sind im Policy-Modell, IPC und in der Einstellungsoberfläche vorhanden; „Global“ entfernt die jeweilige Ausnahme und übernimmt wieder den globalen Wert.
+- [ ] Änderungen müssen nach nativer Durchsetzung sofort auf bestehende Webviews angewendet bzw. sicher neu geladen werden.
+- [x] Privatmodus: dauerhafte Policy-Änderungen werden in der UI gesperrt und vom Host nicht persistiert; native Policy-Durchsetzung bleibt offen.
 - [ ] Native Tracker-/Werbefilter auf Windows (WebView2) und macOS (WKWebView) implementieren; Linux weiter pflegen.
 - [ ] Werbe- und Trackerfilter trennen, EasyList/EasyPrivacy sicher laden, versionieren und aktualisieren.
 - [ ] Kosmetische Filter und Cookie-Banner-Regeln ergänzen.
@@ -54,8 +55,8 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 **YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
 
 ## Struktur
-- Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
-- Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
+- Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Anwendungscode verbietet `unsafe`; der eng begrenzte native WebKit-Adapter kapselt plattformspezifische FFI-Aufrufe.
+- Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract,library,downloads,secure-store}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2) und `native/webkit-filter` (enger Linux-Adapter mit notwendigem `unsafe`).
 - UI: `apps/desktop/src` (`App.tsx`, `bridge/{contract,transport}.ts`, `hooks/{useHost,usePageViewport}.ts`).
 - IPC-Vertrag: Rust `ipc-contract` ↔ TS `bridge/contract.ts` (serde `tag=type`, `content=payload`, camelCase) – beide Seiten immer gemeinsam ändern.
 
@@ -116,12 +117,22 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - Live verifiziert (Tippen „zwe" zeigt „★ Zwei").
 - Offen: Vorschläge für Suchbegriffe der Suchmaschine, Entfernen einzelner Vorschläge, Vorschlag-Hervorhebung des Treffers.
 
+
+## Schritt 34 – Website-spezifische Privacy-Ausnahmen in der UI (20.12.2026)
+
+- [x] Aktive Tab-URL wird sicher auf eine HTTP(S)-Origin normalisiert; interne/nicht-web URLs erhalten keine Website-Ausnahme-Steuerung.
+- [x] Für alle 17 Policy-Felder kann die aktive Website auf „Global“, „An“ oder „Aus“ gesetzt werden.
+- [x] „Global“ entfernt nur das jeweilige Override; wenn keine Overrides verbleiben, wird der Origin-Eintrag vollständig entfernt.
+- [x] Änderungen laufen über setSitePrivacyOverrides und werden nach erfolgreicher Host-Antwort aus der gespeicherten Policy aktualisiert.
+- [x] Website-Ausnahmen sind im Privatmodus gesperrt; UI weist weiterhin darauf hin, dass gespeicherte Policy-Werte mangels nativer Durchsetzung noch keine Schutzwirkung haben.
+- [ ] TypeScript/ESLint/Produktionsbuild und Rust-CI für diesen Schritt abwarten.
+- [ ] Native Durchsetzung und plattformspezifische Tests bleiben zwingend offen.
+
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
 ## Git-Regeln
-Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
-`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` und `Claude-Session: https://claude.ai/code/session_01UDLWGx2MVfV2hq17PLSxWA`.
+Nie `main` ändern; Arbeitsbranch ist `work/andromeda-tab-sleep-ui`. Alle Änderungen bleiben auf diesem Branch; `main` weder direkt ändern noch ohne ausdrückliche Freigabe mergen. Commit-Nachrichten müssen keine fremde Co-Author- oder Session-Angabe vortäuschen.
 Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
 
 ## Änderungslog
@@ -279,8 +290,8 @@ API-Referenzen:
 - [x] Antwort liefert die vollständige gespeicherte Policy einschließlich globaler Werte und Origin-Ausnahmen.
 - [x] Website-Ausnahmen werden im Host erneut als HTTP(S)-URL validiert; ungültige Adressen werden abgelehnt.
 - [x] TypeScript-Vertrag um passende Privacy-Typen und Commands erweitert.
-- [ ] Oberfläche muss die Commands nutzen; native Durchsetzung bleibt separat erforderlich.
-- [ ] CI für diesen Schritt abwarten.
+- [x] Oberfläche nutzt `getPrivacyPolicy`, `setGlobalPrivacySettings` und `setSitePrivacyOverrides`; native Durchsetzung bleibt separat erforderlich.
+- [x] CI-Lauf 50321768544 war für den vorherigen UI-Stand vollständig erfolgreich.
 
 
 ## Schritt 33 – Privacy-Einstellungen in der Oberfläche (18.12.2026)
@@ -290,6 +301,6 @@ API-Referenzen:
 - [x] Speichern-/Fehlerzustände werden in der Oberfläche angezeigt.
 - [x] Im Privatmodus sind dauerhafte Änderungen an den globalen Einstellungen deaktiviert.
 - [x] Die Oberfläche kennzeichnet ausdrücklich, dass die Schalter derzeit nur Vorgaben speichern und noch keine native Schutzwirkung haben.
-- [ ] Website-spezifische Ausnahmen mit eigener UI ergänzen.
+- [x] Website-spezifische Ausnahmen werden für die aktive HTTP(S)-Origin einzeln als Global/An/Aus konfiguriert; leere Ausnahmen werden entfernt.
 - [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
-- [ ] CI für die UI- und CSS-Änderungen abwarten.
+- [ ] CI für die Website-Ausnahmen-UI und deren CSS nach Commit `b4197f16` abwarten.
