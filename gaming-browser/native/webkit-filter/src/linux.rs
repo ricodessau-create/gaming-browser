@@ -24,8 +24,8 @@ struct Pending {
 
 /// Ersetzt alle Filter der Webview durch `rules = (Kennung, JSON)` bzw. entfernt sie bei `None`.
 /// `done(true)` wird im Hauptthread aufgerufen, sobald der Filter wirksam ist (bzw. wenn keine
-/// Regeln gewünscht sind). `done(false)` heißt: Filter konnte nicht installiert werden, die Seite
-/// wäre ungefiltert – der Aufrufer entscheidet, ob er trotzdem lädt (fail-open) oder nicht.
+/// Regeln gewünscht sind). `done(false)` heißt: Filter konnte nicht installiert werden. Der
+/// Aufrufer muss die Zielnavigation dann im Strikt-Modus blockieren (fail-closed).
 pub fn apply(
     view: &WebView,
     store_dir: &Path,
