@@ -330,3 +330,12 @@ API-Referenzen:
 - [x] Pushes auf `main` führen die Linux-Schnellprüfung aus; Pull Requests und manuelle Abnahmen prüfen Ubuntu, Windows und macOS.
 - [x] Reine Dokumentationsänderungen lösen keine Push-/PR-CI aus.
 - [ ] Vor einer Veröffentlichung weiterhin vollständige manuelle CI-Abnahme auf allen drei Plattformen ausführen.
+
+
+## Schritt 37 – CI-Doppeljob entfernt (20.12.2026)
+
+- [x] TypeScript-Prüfung und ESLint in den Linux-Matrixjob verschoben.
+- [x] Separaten Frontend-Runner entfernt; der Frontend-Build läuft weiterhin auf jeder Zielplattform, damit Tauri unter Windows/macOS die generierten `dist`-Dateien erhält.
+- [x] Push auf `main` führt weiterhin TypeScript, ESLint, Frontend-Build und Linux-Rust-Prüfungen aus.
+- [x] Pull Requests und manuelle Vollprüfungen behalten Ubuntu, Windows und macOS.
+- [ ] Änderung durch den nächsten gezielten vollständigen CI-Lauf verifizieren.
