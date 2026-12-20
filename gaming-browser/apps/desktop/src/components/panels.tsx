@@ -148,6 +148,18 @@ export function SettingsPanel({ state, send }: PanelProps) {
   const [privacy, setPrivacy] = useState<PrivacyPolicy | null>(null);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  const activeSiteUrl = activeTab?.url ?? null;
+  let activeOrigin: string | null = null;
+  try {
+    if (activeSiteUrl) {
+      const parsed = new URL(activeSiteUrl);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") activeOrigin = parsed.origin;
+    }
+  } catch {
+    activeOrigin = null;
+  }
+  const siteOverrides = activeOrigin ? privacy?.sites[activeOrigin] ?? {} : {};
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +190,27 @@ export function SettingsPanel({ state, send }: PanelProps) {
       else if (response.type === "error") setPrivacyError(response.payload.message);
     } catch {
       setPrivacyError("Änderung konnte nicht gespeichert werden.");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  }
+
+  async function updateSitePrivacy(key: keyof PrivacySettings, value: boolean | null) {
+    if (!privacy || !activeSiteUrl || !activeOrigin || savingPrivacy || state.privateMode) return;
+    const overrides: import("../bridge/contract").SitePrivacyOverrides = { ...siteOverrides };
+    if (value === null) delete overrides[key];
+    else overrides[key] = value;
+    setSavingPrivacy(true);
+    setPrivacyError(null);
+    try {
+      const response = await sendCommand({
+        type: "setSitePrivacyOverrides",
+        payload: { url: activeSiteUrl, overrides: Object.keys(overrides).length ? overrides : null }
+      });
+      if (response.type === "privacyPolicy") setPrivacy(response.payload);
+      else if (response.type === "error") setPrivacyError(response.payload.message);
+    } catch {
+      setPrivacyError("Website-Ausnahme konnte nicht gespeichert werden.");
     } finally {
       setSavingPrivacy(false);
     }
@@ -260,6 +293,42 @@ export function SettingsPanel({ state, send }: PanelProps) {
             ))}
           </div>
         )}
+        <div className="privacy-site-settings">
+          <div className="panel-heading">
+            <strong>Ausnahmen für diese Website</strong>
+          </div>
+          {activeOrigin && privacy ? (
+            <>
+              <small className="privacy-origin">{activeOrigin}</small>
+              <p className="panel-help">„Global“ übernimmt die allgemeine Vorgabe. „An“ oder „Aus“ gilt nur für diese Website (Origin).</p>
+              <div className="privacy-control-list">
+                {PRIVACY_CONTROLS.map(({ key, label }) => {
+                  const override = siteOverrides?.[key];
+                  const value = override === undefined || override === null ? "inherit" : override ? "enabled" : "disabled";
+                  return (
+                    <label className="panel-row privacy-site-control" key={key}>
+                      <span><strong>{label}</strong></span>
+                      <select
+                        aria-label={`${label} für ${activeOrigin}`}
+                        value={value}
+                        disabled={savingPrivacy || state.privateMode}
+                        onChange={(event) =>
+                          void updateSitePrivacy(key, event.target.value === "inherit" ? null : event.target.value === "enabled")
+                        }
+                      >
+                        <option value="inherit">Global</option>
+                        <option value="enabled">An</option>
+                        <option value="disabled">Aus</option>
+                      </select>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <small>Öffne eine HTTP- oder HTTPS-Website, um eigene Ausnahmen festzulegen.</small>
+          )}
+        </div>
         {state.privateMode && (
           <small>Im Privatmodus sind dauerhafte Änderungen an diesen Einstellungen gesperrt.</small>
         )}
