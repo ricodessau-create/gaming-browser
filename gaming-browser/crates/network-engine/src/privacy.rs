@@ -251,6 +251,77 @@ mod tests {
     }
 
     #[test]
+    fn every_policy_field_can_be_overridden_independently() {
+        let mut policy = PrivacyPolicy::default();
+        let origin = url("https://all-fields.example/");
+        let overrides = SitePrivacyOverrides {
+            javascript_enabled: Some(false),
+            cookies_enabled: Some(false),
+            third_party_cookies_enabled: Some(true),
+            images_enabled: Some(false),
+            popups_enabled: Some(true),
+            autoplay_enabled: Some(true),
+            clipboard_enabled: Some(true),
+            webrtc_enabled: Some(false),
+            fingerprinting_protection: Some(false),
+            camera_enabled: Some(true),
+            microphone_enabled: Some(true),
+            location_enabled: Some(true),
+            notifications_enabled: Some(true),
+            automatic_downloads_enabled: Some(true),
+            ad_blocking_enabled: Some(false),
+            tracker_blocking_enabled: Some(false),
+            youtube_filtering_enabled: Some(false),
+        };
+        policy.set_site_overrides(&origin, Some(overrides)).unwrap();
+
+        let effective = policy.settings_for(&origin);
+        assert!(!effective.javascript_enabled);
+        assert!(!effective.cookies_enabled);
+        assert!(effective.third_party_cookies_enabled);
+        assert!(!effective.images_enabled);
+        assert!(effective.popups_enabled);
+        assert!(effective.autoplay_enabled);
+        assert!(effective.clipboard_enabled);
+        assert!(!effective.webrtc_enabled);
+        assert!(!effective.fingerprinting_protection);
+        assert!(effective.camera_enabled);
+        assert!(effective.microphone_enabled);
+        assert!(effective.location_enabled);
+        assert!(effective.notifications_enabled);
+        assert!(effective.automatic_downloads_enabled);
+        assert!(!effective.ad_blocking_enabled);
+        assert!(!effective.tracker_blocking_enabled);
+        assert!(!effective.youtube_filtering_enabled);
+    }
+
+    #[test]
+    fn policy_round_trip_preserves_global_values_and_site_overrides() {
+        let mut policy = PrivacyPolicy::default();
+        policy.global.javascript_enabled = false;
+        policy.global.cookies_enabled = false;
+        let origin = url("https://persisted.example/");
+        policy
+            .set_site_overrides(
+                &origin,
+                Some(SitePrivacyOverrides {
+                    javascript_enabled: Some(true),
+                    images_enabled: Some(false),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+
+        let encoded = serde_json::to_string(&policy).unwrap();
+        let decoded: PrivacyPolicy = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, policy);
+        let effective = decoded.settings_for(&origin);
+        assert!(effective.javascript_enabled);
+        assert!(!effective.cookies_enabled);
+        assert!(!effective.images_enabled);
+    }
+
+    #[test]
     fn non_web_schemes_cannot_receive_site_exceptions() {
         let mut policy = PrivacyPolicy::default();
         assert!(
