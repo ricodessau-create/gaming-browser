@@ -346,3 +346,20 @@ API-Referenzen:
 - [x] Veralteten Kommentar im Linux-Filteradapter korrigiert: `done(false)` bedeutet Installationsfehler; der Aufrufer muss im Strikt-Modus fail-closed bleiben.
 - [x] Implementierung und Dokumentation stimmen damit beim Fehlerverhalten überein.
 - [ ] Native Adapter für Windows/macOS implementieren und mit plattformspezifischen Live-Tests absichern.
+
+
+## Schritt 39 – Native Adapter: Abhängigkeiten und Integrationsgrenzen (20.12.2026)
+
+- [x] Vorhandene Lockfile-Versionen geprüft: `webview2-com 0.39.1`, `webview2-com-sys 0.39.1`, `windows 0.62.2`, `windows-core 0.62.2` sowie `objc2-web-kit 0.3.2` und `objc2 0.6.5` sind bereits im Workspace-Lockfile vorhanden (transitive Abhängigkeiten; noch nicht als Adapter-Abhängigkeiten verdrahtet).
+- [x] Windows-Integrationsweg bestätigt: WebView2 `WebResourceRequested` wird erst nach Registrierung von URL-/Resource-Context-Filtern ausgelöst; Event-Registrierung und Handler müssen über die gesamte Webview-Lebensdauer gehalten werden.
+- [x] macOS-Integrationsweg bestätigt: `WKContentRuleListStore` kompiliert JSON-Regeln persistent; jede Webview benötigt die zugehörige `WKContentRuleList` in ihrem `WKUserContentController`.
+- [x] Sicherheitsgrenze festgelegt: COM-/Objective-C-FFI bleibt ausschließlich in `native/webkit-filter`; keine Ausweitung von `unsafe` in `native/desktop`, Host oder Netzwerk-Crate.
+- [ ] Adapter-Abhängigkeiten als direkte, zielplattformgebundene Dependencies in `native/webkit-filter/Cargo.toml` eintragen und Lockfile kontrolliert aktualisieren.
+- [ ] Windows: registrierte Resource-Context-Filter, Handler-Lebensdauer, Blockantwort (HTTP 403/204) und Fehlerpfade implementieren.
+- [ ] macOS: asynchrones Kompilieren/Laden, Cache je Regelkennung, Main-Thread-Ausführung und Controller-Lebensdauer implementieren.
+- [ ] Gemeinsame Adapter-Schnittstelle so erweitern, dass Erfolg/Fehler eindeutig zurückgemeldet wird; ein fehlender Adapter darf nie als installierter Filter gelten.
+- [ ] CI auf Windows/macOS ausführen und anschließend Live-Tests mit lokalem Testserver (Bild, Script, Fetch, Dokument, erlaubte Ressource) ergänzen.
+
+**API-Referenzen zur Implementierung:**
+- WebView2 Rust-Bindings: `webview2-com 0.39.1` (COM-Event-Handler benötigen explizite Lebensdauerverwaltung).
+- Apple WebKit: `WKContentRuleListStore` + `WKUserContentController.addContentRuleList`; Regel-Listen werden persistent gespeichert, aber pro Webview separat aktiviert.
