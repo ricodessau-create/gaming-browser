@@ -86,7 +86,8 @@ YouTube ist ein explizites Kompatibilitäts- und Regressionstestziel. YouTube li
 - [x] Policy-Datenmodell mit sicheren Defaults, Origin-Ausnahmen und Unit-Tests.
 - [x] Verschlüsselte Speicherung mit dem vorhandenen secure_store-Schlüssel und Privatmodus-Sperre.
 - [x] Typisierte IPC-Befehle sowie UI für globale Einstellungen und Website-Ausnahmen.
-- [ ] Native Durchsetzung pro Plattform – das ist der nächste zentrale Arbeitsschritt.
+- [x] Erste native Linux/WebKit-Durchsetzung für JavaScript, Bilder, Zwischenablage und automatische JavaScript-Pop-ups.
+- [ ] Restliche native Durchsetzung pro Plattform – das ist der nächste zentrale Arbeitsschritt.
 
 1. Native Berechtigungsverwaltung: Kamera, Mikrofon, Standort, Benachrichtigungen; einmalig/Sitzung/dauerhaft.
 4. JavaScript-, Cookie-, Drittanbieter-Cookie-, Pop-up-, Medien-, Zwischenablage- und WebRTC-Kontrollen pro Plattform.
