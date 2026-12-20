@@ -339,3 +339,10 @@ API-Referenzen:
 - [x] Push auf `main` führt weiterhin TypeScript, ESLint, Frontend-Build und Linux-Rust-Prüfungen aus.
 - [x] Pull Requests und manuelle Vollprüfungen behalten Ubuntu, Windows und macOS.
 - [ ] Änderung durch den nächsten gezielten vollständigen CI-Lauf verifizieren.
+
+
+## Schritt 38 – Filteradapter-Vertrag dokumentiert (20.12.2026)
+
+- [x] Veralteten Kommentar im Linux-Filteradapter korrigiert: `done(false)` bedeutet Installationsfehler; der Aufrufer muss im Strikt-Modus fail-closed bleiben.
+- [x] Implementierung und Dokumentation stimmen damit beim Fehlerverhalten überein.
+- [ ] Native Adapter für Windows/macOS implementieren und mit plattformspezifischen Live-Tests absichern.
