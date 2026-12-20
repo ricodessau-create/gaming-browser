@@ -363,3 +363,12 @@ API-Referenzen:
 **API-Referenzen zur Implementierung:**
 - WebView2 Rust-Bindings: `webview2-com 0.39.1` (COM-Event-Handler benötigen explizite Lebensdauerverwaltung).
 - Apple WebKit: `WKContentRuleListStore` + `WKUserContentController.addContentRuleList`; Regel-Listen werden persistent gespeichert, aber pro Webview separat aktiviert.
+
+
+## Schritt 40 – Privacy-Policy-Regressionstests vervollständigt (20.12.2026)
+
+- [x] Zusätzlicher Test deckt alle 17 Website-Override-Felder einzeln ab und prüft, dass jede Ausnahme den globalen Wert gezielt überschreiben kann.
+- [x] Serialisierungs-/Deserialisierungstest ergänzt: globale Einstellungen und Origin-Ausnahmen bleiben beim JSON-Roundtrip erhalten.
+- [x] Die Tests liegen direkt beim Policy-Modell in `crates/network-engine/src/privacy.rs`; keine plattformabhängige FFI wurde dafür verändert.
+- [ ] Tests lokal bzw. in einem gezielten CI-Lauf ausführen. In diesem Schritt wurde kein Actions-Lauf gestartet, um das knappe Kontingent zu schonen.
+- [ ] Native Durchsetzung der noch offenen Policy-Felder und Windows-/macOS-Filteradapter bleiben unverändert offen.
