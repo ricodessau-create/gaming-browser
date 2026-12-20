@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { groupByDay, groupByFolder, matchesQuery, type Group } from "../lib/groupHistory";
 import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
-import type { BookmarkItem, Command, HistoryItem, PrivacyPolicy, PrivacySettings, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
+import type { BookmarkItem, Command, HistoryItem, PrivacyPolicy, PrivacySettings, SitePrivacyOverrides, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 import { sendCommand } from "../bridge/transport";
 
 type PanelProps = {
@@ -159,7 +159,7 @@ export function SettingsPanel({ state, send }: PanelProps) {
   } catch {
     activeOrigin = null;
   }
-  const siteOverrides = activeOrigin ? privacy?.sites[activeOrigin] ?? {} : {};
+  const siteOverrides: SitePrivacyOverrides = activeOrigin ? privacy?.sites[activeOrigin] ?? {} : {};
 
   useEffect(() => {
     let cancelled = false;
