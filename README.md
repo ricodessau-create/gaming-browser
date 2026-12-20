@@ -4,7 +4,7 @@
 
 **Surfe. Spiele. Gewinne.** – ein Gaming-Browser mit Rust-Kern, React-Oberfläche und nativen Desktop-Webviews.
 
-Der Quellcode liegt in [`gaming-browser/`](gaming-browser/). Das Projekt befindet sich in aktiver Entwicklung und ist noch keine fertige Browser-Veröffentlichung.
+Der Quellcode liegt in `gaming-browser/`. Das Projekt befindet sich in aktiver Entwicklung und ist noch keine fertige Browser-Veröffentlichung.
 
 ## Entwicklungsstart
 
@@ -30,7 +30,7 @@ Unter Linux werden die WebKitGTK-/GTK-Entwicklungspakete benötigt. Die UI-Webvi
 | Bereich | Aufgabe | Stand |
 | --- | --- | --- |
 | `browser-core` | Tabs, Navigation, Verlauf, Anheften und Stummschalten als Browserzustand | Implementiert |
-| `network-engine` | URL-/Suchauflösung, Tracking-Parameter entfernen, HTTPS-Upgrade, Shields-Regelgenerierung und Privacy-Policy | Kernlogik vorhanden; erste Linux-WebKit-Schalter aktiv; übrige Teilweise Linux-WebKit aktiv; übrige Durchsetzung offen |
+| `network-engine` | URL-/Suchauflösung, Tracking-Parameter entfernen, HTTPS-Upgrade, Shields-Regelgenerierung und Privacy-Policy | Kernlogik vorhanden; erste Linux-WebKit-Schalter aktiv; übrige Durchsetzung offen |
 | `resource-manager` | Tab-Sleeping-Planung und RAM-Budget | Planung vorhanden; plattformübergreifende Live-Durchsetzung offen |
 | `game-engine` | Game-Mode-Profile und Erkennung von Spieleseiten | Policy/Erkennung vorhanden; echte CPU-/RAM-/Netzwerk-Limits offen |
 | `library` | Verlauf, Lesezeichen, Ordner und HTML-Import/-Export | Implementiert |
@@ -58,7 +58,7 @@ Unter Linux werden die WebKitGTK-/GTK-Entwicklungspakete benötigt. Die UI-Webvi
 
 ## Wesentliche offene Arbeiten
 
-1. **Native Datenschutz-Durchsetzung:** Die gespeicherten Schalter sind noch Vorgaben ohne Schutzwirkung. JavaScript, Cookies, Drittanbieter-Cookies, Pop-ups, Medien, Zwischenablage, WebRTC, Geräteberechtigungen und Downloads müssen je Plattform tatsächlich kontrolliert werden.
+1. **Native Datenschutz-Durchsetzung:** Unter Linux werden JavaScript, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups bereits nativ anhand der effektiven Policy gesteuert. Cookies, Drittanbieter-Cookies, Medien, WebRTC, Geräteberechtigungen und Downloads sowie die entsprechenden Windows-/macOS-Adapter sind noch offen.
 2. **Werbe- und Trackerfilter:** Windows-WebView2- und macOS-WKWebView-Adapter fehlen. EasyList/EasyPrivacy, Aktualisierung, kosmetische Filter und echte Trefferzähler sind offen.
 3. **YouTube:** Gezielte Werbefilter und Regressionstests für Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe fehlen. Keine pauschale Sperre von Video-Infrastruktur und keine 100-Prozent-Garantie.
 4. **Gaming-Funktionen:** Echte CPU-/RAM-/Netzwerkbegrenzung und FPS-Overlay fehlen. Tab-Sleeping und Stummschaltung müssen auf Windows/macOS separat verifiziert bzw. ergänzt werden.
