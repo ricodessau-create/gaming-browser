@@ -1,8 +1,10 @@
 //! Verschlüsselte lokale Dateien (ChaCha20-Poly1305).
 //!
 //! Dateiformat: `ANDV1` + 12 Byte Nonce + Chiffretext (inkl. 16 Byte Tag).
-//! Der Schlüssel kommt von einem [`KeyProvider`]; aktuell eine Schlüsseldatei
-//! (Modus 0600). Ein OS-Schlüsselbund ist als weiterer Provider vorgesehen.
+//! Der Schlüssel kommt von einem [`KeyProvider`]. `default_key` bevorzugt den
+//! OS-Schlüsselbund (Secret Service, Windows-Anmeldeinformationsverwaltung,
+//! macOS-Schlüsselbund) und nutzt bei Nichtverfügbarkeit eine Schlüsseldatei
+//! mit Besitzerrechten (Unix-Modus 0600).
 #![forbid(unsafe_code)]
 
 use std::fs;

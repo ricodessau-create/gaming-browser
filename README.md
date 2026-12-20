@@ -1,69 +1,68 @@
 # Andromeda Browser
 
-> **Offene Aufgaben und Übergabe an die nächste KI/Entwickler: [ARBEITSANWEISUNG.md](ARBEITSANWEISUNG.md)**
+> **Offene Aufgaben und aktueller Entwicklungsstand:** [ARBEITSANWEISUNG.md](ARBEITSANWEISUNG.md)
 
-**Surfe. Spiele. Gewinne.** – ein Gaming-Browser mit Rust-Kern und React-Oberfläche.
+**Surfe. Spiele. Gewinne.** – ein Gaming-Browser mit Rust-Kern, React-Oberfläche und nativen Desktop-Webviews.
 
-Code liegt in [`gaming-browser/`](gaming-browser/).
+Der Quellcode liegt in [`gaming-browser/`](gaming-browser/). Das Projekt befindet sich in aktiver Entwicklung und ist noch keine fertige Browser-Veröffentlichung.
 
-## Starten
+## Entwicklungsstart
 
 ```bash
 cd gaming-browser
-npm install
-npm run dev        # baut den Rust-Host und startet UI auf http://127.0.0.1:5173
-cargo test --workspace
-npm run typecheck && npm run lint && npm run build
+npm ci
+npm run dev
 ```
 
-### Desktop-App (Tauri 2, native Webview)
+Der Vite-Entwicklungsserver baut und startet den Rust-Host automatisch. Für die Desktop-App:
 
 ```bash
-# Linux: sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev
-cd gaming-browser
-npm install && npm run build
-cargo run -p andromeda-desktop      # Binary: andromeda
+npm run build
+cargo run -p andromeda-desktop
 ```
 
-Jeder Web-Tab ist eine eigene native Webview (`tab-<uuid>`); die React-UI (`ui`) ist die einzige
-mit Zugriff auf IPC-Befehle (Tauri-ACL, siehe `native/desktop/capabilities/ui.json`).
-**Nie** `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` im Alltag setzen – nur für Tests in Containern.
+Unter Linux werden die WebKitGTK-/GTK-Entwicklungspakete benötigt. Die UI-Webview ist die einzige Webview mit Zugriff auf Browser-IPC; normale Webseiten-Webviews erhalten keine Host-Befehle.
 
-Im Dev-Modus leitet Vite `POST /ipc` an den echten `browser-host`-Prozess weiter.
-Die Sitzung wird in `gaming-browser/.andromeda/session.json` gesichert.
+**Sicherheit:** `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS` niemals im normalen Betrieb setzen. Diese und ähnliche Variablen sind ausschließlich für isolierte GUI-Tests gedacht.
 
-## Aufbau
+## Architektur
 
-| Crate | Aufgabe | Vorbild |
+| Bereich | Aufgabe | Stand |
 | --- | --- | --- |
-| `browser-core` | Tabs, Verlauf (zurück/vor), Anheften, Stummschalten | alle |
-| `network-engine` | Adressleiste → URL/Suche, Tracking-Parameter entfernen, HTTPS-Upgrade, **Shields** (Filterlisten, Strikt-Modus, Aus pro Seite) | Brave, Firefox |
-| `resource-manager` | **Tab-Sleeping** nach Leerlauf, RAM-Budget | Chrome Memory Saver, Opera GX RAM-Limiter |
-| `game-engine` | **Game Mode** mit RAM/CPU/Netz-Limits, Auto-Aktivierung auf Spieleseiten | Opera GX GX Control |
-| `session-manager` | Sitzung atomar sichern und wiederherstellen | Firefox, Chrome |
-| `licensing` | Editionen und Feature-Freigaben (keine Schlüsselprüfung) | – |
-| `ipc-contract` | JSON-Vertrag UI ↔ Host (Spiegel: `apps/desktop/src/bridge/contract.ts`) | – |
-| `native/browser-host` | Verbindet alle Crates, JSON-Zeilen über stdin/stdout | – |
-| `native/desktop` | **Tauri-App**: Fenster, UI-Webview + je Tab eine native Webview, Navigationsrichtlinie | – |
+| `browser-core` | Tabs, Navigation, Verlauf, Anheften und Stummschalten als Browserzustand | Implementiert |
+| `network-engine` | URL-/Suchauflösung, Tracking-Parameter entfernen, HTTPS-Upgrade, Shields-Regelgenerierung und Privacy-Policy | Kernlogik vorhanden; Policy-Durchsetzung noch offen |
+| `resource-manager` | Tab-Sleeping-Planung und RAM-Budget | Planung vorhanden; plattformübergreifende Live-Durchsetzung offen |
+| `game-engine` | Game-Mode-Profile und Erkennung von Spieleseiten | Policy/Erkennung vorhanden; echte CPU-/RAM-/Netzwerk-Limits offen |
+| `library` | Verlauf, Lesezeichen, Ordner und HTML-Import/-Export | Implementiert |
+| `downloads` | Download-Sicherheitsprüfung, Dateinamenbereinigung und Kollisionsschutz | Kernlogik implementiert |
+| `secure-store` | ChaCha20-Poly1305, atomare private Dateien und OS-Schlüsselbund mit Datei-Fallback | Implementiert; Plattformtests weiter erforderlich |
+| `session-manager` | Sitzung sichern und wiederherstellen | Implementiert |
+| `licensing` | Editionen und Feature-Freigaben | Grundmodell; echte Lizenzprüfung offen |
+| `ipc-contract` | Typisierter JSON-Vertrag zwischen UI und Host | Implementiert |
+| `native/browser-host` | Verbindet Rust-Crates und verarbeitet typisierte Befehle | Implementiert |
+| `native/desktop` | Tauri 2, Fenster und getrennte native Webviews pro Tab | Grundfunktion implementiert |
+| `native/webkit-filter` | Native WebKit-Content-Filterintegration | Linux-Adapter vorhanden |
 
-## Stand
+## Bereits umgesetzt
 
-**Fertig und getestet:** Tab-/Verlaufslogik, Adressleisten-Auflösung, Tracking-Schutz,
-HTTPS-Upgrade, Filterlisten-Blocker, Tab-Sleeping-Planung, Game Mode, Sitzungs-Wiederherstellung,
-IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
+- React-/TypeScript-Oberfläche mit nativer Tauri-Desktop-Hülle.
+- Tabs, Navigation, Zurück/Vorwärts, Adressleisten-Suche und Vorschläge.
+- Verlauf und Lesezeichen mit Ordnern sowie HTML-Import/-Export.
+- Download-Verarbeitung mit Dateinamenbereinigung, Gefahrenhinweisen und Kollisionsschutz.
+- Verschlüsselte Sitzung, Bibliothek und Privacy-Policy; OS-Schlüsselbund wird bevorzugt, geschützte Schlüsseldatei dient als Fallback.
+- Privatmodus mit getrennten Webview-Daten und ohne dauerhafte Policy-Speicherung.
+- Tab-Sleeping-Grundlogik, Ausnahmen für aktive/angeheftete/audiowiedergabende Tabs und Spieleseiten.
+- Shields-Regelgenerierung; native Unterressourcenfilterung ist derzeit nur unter Linux vorhanden.
+- Globale Privacy-Einstellungen und Origin-basierte Website-Ausnahmen für 17 Policy-Felder können gespeichert und in der UI verwaltet werden.
+- CI für Frontend und Rust auf Ubuntu, Windows und macOS.
 
-**Noch nicht vorhanden – ehrlich gesagt der größte Teil des Weges:**
+## Wesentliche offene Arbeiten
 
-1. **Shields blockieren Unterressourcen jetzt nativ – aber nur unter Linux** (WebKit-Content-Blocker,
-   Crate `native/webkit-filter`, einziger `unsafe`-Ort). Stufe, Seiten-Schalter und Strikt-Modus wirken
-   (live getestet: Tracker-Anfragen kommen nicht beim Server an). **Offen:** Windows (WebView2) und
-   macOS (WKContentRuleList) blockieren noch nichts; der „blockiert“-Zähler bleibt 0 (WebKit meldet
-   keine Treffer); Tab-Sleeping und Stummschalter wirken noch nicht auf echte Prozesse/Ton;
-   Kamera/Mikro/Ort werden unter Linux abgelehnt, Windows/macOS noch nicht.
-2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,
-   **Lesezeichen, Verlauf, Downloads** (in der UI als „Folgt" deaktiviert).
-3. **Opera-GX-Extras:** CPU-/Netzwerk-Limiter erzwingen (Policy existiert, Durchsetzung braucht
-   die Engine), FPS-Overlay, Hot-Tabs-Killer, Twitch-/Discord-Seitenleiste.
-4. **Brave-Extras:** Fingerprinting-Schutz, Cookie-Banner-Blocker, Standard-Filterlisten
-   (EasyList etc.) laden – die Crate kann Listen parsen, liefert aber nur eine kleine eingebaute mit.
-5. Echte **Lizenzprüfung** und Installer/Updater.
+1. **Native Datenschutz-Durchsetzung:** Die gespeicherten Schalter sind noch Vorgaben ohne Schutzwirkung. JavaScript, Cookies, Drittanbieter-Cookies, Pop-ups, Medien, Zwischenablage, WebRTC, Geräteberechtigungen und Downloads müssen je Plattform tatsächlich kontrolliert werden.
+2. **Werbe- und Trackerfilter:** Windows-WebView2- und macOS-WKWebView-Adapter fehlen. EasyList/EasyPrivacy, Aktualisierung, kosmetische Filter und echte Trefferzähler sind offen.
+3. **YouTube:** Gezielte Werbefilter und Regressionstests für Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe fehlen. Keine pauschale Sperre von Video-Infrastruktur und keine 100-Prozent-Garantie.
+4. **Gaming-Funktionen:** Echte CPU-/RAM-/Netzwerkbegrenzung und FPS-Overlay fehlen. Tab-Sleeping und Stummschaltung müssen auf Windows/macOS separat verifiziert bzw. ergänzt werden.
+5. **Weitere Browserfunktionen:** Erweiterungen, Synchronisierung, Passwortmanager, vollständige Lizenzprüfung, Installer und Auto-Update.
+6. **Qualitätssicherung:** Plattformspezifische Live-Tests, Berechtigungsdialoge und Regressionstests für reale Webseiten und YouTube.
+
+Die vollständige, laufend gepflegte Aufgabenliste steht in [ARBEITSANWEISUNG.md](ARBEITSANWEISUNG.md). Datenschutz-Anforderungen und Abnahmekriterien stehen in [PRIVACY-UND-INHALTSKONTROLLE.md](PRIVACY-UND-INHALTSKONTROLLE.md).

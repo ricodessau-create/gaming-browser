@@ -1,6 +1,6 @@
 # Datenschutz- und Inhaltskontrolle
 
-Stand: 18.12.2026  
+Stand: 20.12.2026  
 Projekt: Andromeda Browser
 
 ## Ziel
@@ -81,10 +81,14 @@ YouTube ist ein explizites Kompatibilitäts- und Regressionstestziel. YouTube li
 5. **UI:** globale Regler, Schutzprofil, Website-Ausnahmen und Berechtigungsdialoge; Status zeigt an, ob eine Option auf der aktuellen Plattform wirklich durchgesetzt wird.
 6. **Tests:** Unit-Tests für Policy-Präzedenz und Defaults, Integrationstests pro Plattform, Regressionstests für normale Website-Funktion und YouTube.
 
-## Reihenfolge der Umsetzung
-1. Policy-Datenmodell, Defaults, Versionierung, verschlüsselte Speicherung und Tests.
-2. Globale Regler und websitebezogene Ausnahmen über IPC/UI.
-3. Native Berechtigungsverwaltung: Kamera, Mikrofon, Standort, Benachrichtigungen; einmalig/Sitzung/dauerhaft.
+## Umsetzungsstand und Reihenfolge
+
+- [x] Policy-Datenmodell mit sicheren Defaults, Origin-Ausnahmen und Unit-Tests.
+- [x] Verschlüsselte Speicherung mit dem vorhandenen secure_store-Schlüssel und Privatmodus-Sperre.
+- [x] Typisierte IPC-Befehle sowie UI für globale Einstellungen und Website-Ausnahmen.
+- [ ] Native Durchsetzung pro Plattform – das ist der nächste zentrale Arbeitsschritt.
+
+1. Native Berechtigungsverwaltung: Kamera, Mikrofon, Standort, Benachrichtigungen; einmalig/Sitzung/dauerhaft.
 4. JavaScript-, Cookie-, Drittanbieter-Cookie-, Pop-up-, Medien-, Zwischenablage- und WebRTC-Kontrollen pro Plattform.
 5. Filterengine mit getrennten Werbe-/Tracker-Kategorien und echten Trefferzählern.
 6. EasyList/EasyPrivacy-Download, Parser, Updateverwaltung und kosmetische Filter.

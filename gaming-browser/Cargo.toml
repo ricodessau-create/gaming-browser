@@ -3,15 +3,15 @@ resolver = "2"
 members = [
   "native/browser-host",
   "native/desktop",
-    "native/webkit-filter",
+  "native/webkit-filter",
   "crates/browser-core",
   "crates/game-engine",
   "crates/resource-manager",
   "crates/network-engine",
   "crates/licensing",
-    "crates/library",
-    "crates/downloads",
-    "crates/secure-store",
+  "crates/library",
+  "crates/downloads",
+  "crates/secure-store",
   "crates/session-manager",
   "crates/ipc-contract"
 ]
