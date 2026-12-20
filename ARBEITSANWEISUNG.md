@@ -15,7 +15,9 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
 - [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
 - [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
-- [x] CI-Lauf 50655778866 für Commit `4ac9aae1`: Frontend, Ubuntu, Windows und macOS erfolgreich (20.12.2026); damit ist auch die erste Linux-Privacy-Durchsetzung auf allen CI-Zielplattformen kompilierbar. Native Live-Tests unter Windows/macOS bleiben offen.
+- [x] CI-Lauf 50655778866 für Commit `4ac9aae1`: Frontend, Ubuntu, Windows und macOS erfolgreich (20.12.2026). Native Live-Tests unter Windows/macOS bleiben offen.
+- [x] Linux-Filter-Fallback auf fail-closed korrigiert: Wenn der native Filter nicht verfügbar ist, wird kein erfolgreicher Filterstatus mehr vorgetäuscht (Commit `aeae04ad`, CI-Lauf 50656909097 erfolgreich).
+- [x] Actions-Verbrauch reduziert: automatische Push-CI nur auf `main`; Arbeitsbranch-Prüfungen gezielt manuell über `workflow_dispatch`; Push auf `main` nutzt Linux-Schnellprüfung, PR/manuelle Abnahme weiterhin alle drei Plattformen. Dokumentationsänderungen werden von Push/PR-CI ausgeschlossen (Commit `a28b2ecb`).
 
 ## Noch zu erledigen – Priorität
 
@@ -197,7 +199,8 @@ Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schri
 - [x] Host-Test ergänzt: Nur die Shields-Stufe „Strikt“ aktiviert das Fail-closed-Verhalten.
 - [x] Test prüft Standard, Strikt, Aus und die Rückkehr zu Standard.
 - [x] CI-Ergebnis erfolgreich (Run 50243753424: alle vier Jobs grün).
-- [ ] Native Fehlerpfade auf Linux sowie die noch offenen Windows-/macOS-Schutzadapter weiter prüfen.
+- [x] Linux-Fallback bei fehlendem nativem Filter auf fail-closed korrigiert und per CI geprüft.
+- [ ] Native Fehlerpfade auf Linux live prüfen sowie die noch offenen Windows-/macOS-Schutzadapter implementieren.
 
 
 ## Schritt 23 – Tab-Statusanzeigen kombinierbar gemacht (17.12.2026)
@@ -317,3 +320,13 @@ API-Referenzen:
 - [x] Website-spezifische Ausnahmen werden für die aktive HTTP(S)-Origin einzeln als Global/An/Aus konfiguriert; leere Ausnahmen werden entfernt.
 - [ ] Native Durchsetzung der Einstellungen auf Windows, macOS und Linux implementieren, bevor die Schalter als wirksame Schutzfunktionen gelten.
 - [x] CI-Lauf 50608288750 enthält den vorherigen Stand mit Website-Ausnahmen-UI; alle vier Jobs erfolgreich.
+
+
+## Schritt 36 – CI-Verbrauch und fail-closed-Fallback (20.12.2026)
+
+- [x] Der Linux-Filteradapter meldet einen nicht verfügbaren nativen Filter nicht länger als Erfolg; der Fallback ist fail-closed.
+- [x] CI-Lauf 50656909097 für Commit `aeae04ad` vollständig erfolgreich.
+- [x] Workflow `.github/workflows/ci.yml` so angepasst, dass Pushes auf Arbeitsbranches keine automatischen Läufe starten. Für gezielte Prüfungen `workflow_dispatch` verwenden.
+- [x] Pushes auf `main` führen die Linux-Schnellprüfung aus; Pull Requests und manuelle Abnahmen prüfen Ubuntu, Windows und macOS.
+- [x] Reine Dokumentationsänderungen lösen keine Push-/PR-CI aus.
+- [ ] Vor einer Veröffentlichung weiterhin vollständige manuelle CI-Abnahme auf allen drei Plattformen ausführen.
