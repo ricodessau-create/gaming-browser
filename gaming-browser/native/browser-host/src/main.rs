@@ -25,7 +25,18 @@ fn session_path_from_args() -> Option<PathBuf> {
 }
 
 fn main() -> io::Result<()> {
-    let mut host = Host::new(session_path_from_args(), Edition::Free);
+    let session_path = session_path_from_args();
+    // Auch der Entwicklungs-Host muss Sitzungs- und Privacy-Daten verschlüsseln.
+    // Ohne verfügbaren Schlüssel wird nicht stillschweigend im Klartext gespeichert.
+    let key = session_path
+        .as_ref()
+        .map(|path| {
+            let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+            secure_store::default_key(directory)
+                .map_err(|error| io::Error::other(format!("Sicherer Speicherschlüssel nicht verfügbar: {error}")))
+        })
+        .transpose()?;
+    let mut host = Host::with_key(session_path, Edition::Free, key);
 
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
