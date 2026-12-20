@@ -1,6 +1,6 @@
 # Arbeitsanweisung für die nächste KI / den nächsten Entwickler
 
-Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, aktueller Arbeitsbranch `work/andromeda-tab-sleep-ui`; Änderungen nicht ungeprüft nach main übernehmen).
+Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Stand 20.12.: alle Arbeitsbranches sind in `main` gemergt, nur PR #1 ist offen und stammt nicht aus dieser Arbeit – Rico entscheidet). Standing-Anweisung von Rico: Änderungen nach jedem Schritt prüfen (fmt, clippy, Tests, tsc, lint, build, CI) und dann sofort per PR nach `main` mergen.
 Nutzer: Deutsch. **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **Noch zu tun** aufführen.
 
