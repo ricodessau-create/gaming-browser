@@ -472,6 +472,8 @@ fn apply_page_privacy(webview: &Webview, policy: &PrivacySettings) {
             settings.set_auto_load_images(policy.images_enabled);
             settings.set_javascript_can_access_clipboard(policy.clipboard_enabled);
             settings.set_javascript_can_open_windows_automatically(policy.popups_enabled);
+            // WebKitGTK verlangt bei deaktiviertem Autoplay eine explizite Nutzeraktion.
+            settings.set_media_playback_requires_user_gesture(!policy.autoplay_enabled);
         }
     }) {
         eprintln!("Privacy-Policy konnte nicht auf WebKitGTK angewendet werden: {error}");
