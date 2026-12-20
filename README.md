@@ -30,7 +30,7 @@ Unter Linux werden die WebKitGTK-/GTK-Entwicklungspakete benötigt. Die UI-Webvi
 | Bereich | Aufgabe | Stand |
 | --- | --- | --- |
 | `browser-core` | Tabs, Navigation, Verlauf, Anheften und Stummschalten als Browserzustand | Implementiert |
-| `network-engine` | URL-/Suchauflösung, Tracking-Parameter entfernen, HTTPS-Upgrade, Shields-Regelgenerierung und Privacy-Policy | Kernlogik vorhanden; Policy-Durchsetzung noch offen |
+| `network-engine` | URL-/Suchauflösung, Tracking-Parameter entfernen, HTTPS-Upgrade, Shields-Regelgenerierung und Privacy-Policy | Kernlogik vorhanden; erste Linux-WebKit-Schalter aktiv; übrige Teilweise Linux-WebKit aktiv; übrige Durchsetzung offen |
 | `resource-manager` | Tab-Sleeping-Planung und RAM-Budget | Planung vorhanden; plattformübergreifende Live-Durchsetzung offen |
 | `game-engine` | Game-Mode-Profile und Erkennung von Spieleseiten | Policy/Erkennung vorhanden; echte CPU-/RAM-/Netzwerk-Limits offen |
 | `library` | Verlauf, Lesezeichen, Ordner und HTML-Import/-Export | Implementiert |
@@ -53,7 +53,7 @@ Unter Linux werden die WebKitGTK-/GTK-Entwicklungspakete benötigt. Die UI-Webvi
 - Privatmodus mit getrennten Webview-Daten und ohne dauerhafte Policy-Speicherung.
 - Tab-Sleeping-Grundlogik, Ausnahmen für aktive/angeheftete/audiowiedergabende Tabs und Spieleseiten.
 - Shields-Regelgenerierung; native Unterressourcenfilterung ist derzeit nur unter Linux vorhanden.
-- Globale Privacy-Einstellungen und Origin-basierte Website-Ausnahmen für 17 Policy-Felder können gespeichert und in der UI verwaltet werden.
+- Globale Privacy-Einstellungen und Origin-basierte Website-Ausnahmen für 17 Policy-Felder können gespeichert und in der UI verwaltet werden. Unter Linux setzen WebKit-Webviews bereits JavaScript-, Bild-, Zwischenablage- und automatische Popup-Einstellungen nativ um; weitere Felder und Windows/macOS-Adapter sind offen.
 - CI für Frontend und Rust auf Ubuntu, Windows und macOS.
 
 ## Wesentliche offene Arbeiten
