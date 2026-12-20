@@ -74,6 +74,7 @@ YouTube ist ein explizites Kompatibilitäts- und Regressionstestziel. YouTube li
 - bei erkannter Anti-Adblock-Seite keine Schutzfunktion heimlich deaktivieren; Nutzer transparent informieren
 
 ## Technische Architektur
+
 1. **Policy-Modell im Rust-Kern:** typisierte, versionierte Einstellungen mit sicheren Defaults.
 2. **Persistenz:** globale Einstellungen und Website-Ausnahmen verschlüsselt mit dem vorhandenen secure_store-Schlüssel speichern; atomare Schreibvorgänge; Migrationen versionieren.
 3. **IPC:** ausschließlich typisierte Befehle und DTOs; Webseiten-Webviews behalten weiterhin keinen IPC-Zugriff.
@@ -87,14 +88,14 @@ YouTube ist ein explizites Kompatibilitäts- und Regressionstestziel. YouTube li
 - [x] Verschlüsselte Speicherung mit dem vorhandenen secure_store-Schlüssel und Privatmodus-Sperre.
 - [x] Typisierte IPC-Befehle sowie UI für globale Einstellungen und Website-Ausnahmen.
 - [x] Erste native Linux/WebKit-Durchsetzung für JavaScript, Bilder, Zwischenablage und automatische JavaScript-Pop-ups.
-- [ ] Restliche native Durchsetzung pro Plattform – das ist der nächste zentrale Arbeitsschritt.
-
-1. Native Berechtigungsverwaltung: Kamera, Mikrofon, Standort, Benachrichtigungen; einmalig/Sitzung/dauerhaft.
-4. JavaScript-, Cookie-, Drittanbieter-Cookie-, Pop-up-, Medien-, Zwischenablage- und WebRTC-Kontrollen pro Plattform.
-5. Filterengine mit getrennten Werbe-/Tracker-Kategorien und echten Trefferzählern.
-6. EasyList/EasyPrivacy-Download, Parser, Updateverwaltung und kosmetische Filter.
-7. YouTube-spezifische Regeln und plattformübergreifende Regressionstests.
-8. Fingerprinting-Schutz und Cookie-Banner-Regeln mit messbaren Tests.
+- [ ] Restliche native Durchsetzung pro Plattform – zentraler nächster Arbeitsschritt.
+- [ ] Native Berechtigungsverwaltung: Kamera, Mikrofon, Standort und Benachrichtigungen; einmalig/Sitzung/dauerhaft.
+- [ ] Cookies, Drittanbieter-Cookies, Autoplay, WebRTC und automatische Downloads pro Plattform kontrollieren.
+- [ ] Windows-WebView2- und macOS-WKWebView-Adapter für Policy und Filter implementieren.
+- [ ] Filterengine mit getrennten Werbe-/Tracker-Kategorien und echten Trefferzählern.
+- [ ] EasyList/EasyPrivacy-Download, Parser, Updateverwaltung und kosmetische Filter.
+- [ ] YouTube-spezifische Regeln und plattformübergreifende Regressionstests.
+- [ ] Fingerprinting-Schutz und Cookie-Banner-Regeln mit messbaren Tests.
 
 ## Abnahmekriterien
 - Regler wirken tatsächlich, nicht nur optisch.
