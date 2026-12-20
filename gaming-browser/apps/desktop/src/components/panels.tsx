@@ -264,9 +264,10 @@ export function SettingsPanel({ state, send }: PanelProps) {
           <strong id="privacy-settings-title">Datenschutz & Website-Inhalte</strong>
         </div>
         <p className="panel-help">
-          Diese Schalter speichern deine gewünschten Richtlinien verschlüsselt. Die native
-          Durchsetzung in den Webseiten-Webviews ist noch in Arbeit – Änderungen haben
-          derzeit noch keine Schutzwirkung.
+          Diese Schalter speichern deine Richtlinien verschlüsselt. Unter Linux werden
+          JavaScript, Bilder, Zwischenablage und automatische Pop-ups bereits nativ gesteuert.
+          Die übrigen Einstellungen sowie die native Durchsetzung unter Windows und macOS
+          sind noch in Arbeit; nicht unterstützte Schalter haben dort noch keine Schutzwirkung.
         </p>
         {privacyError && <small role="alert">{privacyError}</small>}
         {!privacy && !privacyError && <small>Datenschutzrichtlinie wird geladen …</small>}
