@@ -372,3 +372,14 @@ API-Referenzen:
 - [x] Die Tests liegen direkt beim Policy-Modell in `crates/network-engine/src/privacy.rs`; keine plattformabhängige FFI wurde dafür verändert.
 - [ ] Tests lokal bzw. in einem gezielten CI-Lauf ausführen. In diesem Schritt wurde kein Actions-Lauf gestartet, um das knappe Kontingent zu schonen.
 - [ ] Native Durchsetzung der noch offenen Policy-Felder und Windows-/macOS-Filteradapter bleiben unverändert offen.
+
+
+## Schritt 41 – Linux: Autoplay-Einstellung nativ durchsetzen (20.12.2026)
+
+- [x] Die globale bzw. pro Origin aufgelöste Einstellung `autoplayEnabled` wird im Linux/WebKitGTK-Adapter ausgewertet.
+- [x] Bei deaktiviertem Autoplay setzt WebKitGTK `media-playback-requires-user-gesture`; Medien benötigen damit eine Nutzeraktion zum Starten bzw. Laden.
+- [x] Bei aktiviertem Autoplay wird die WebKitGTK-Vorgabe wieder freigegeben.
+- [x] Umsetzung erfolgt in `native/desktop/src/lib.rs`, innerhalb des vorhandenen Linux-Adapters; keine FFI-Erweiterung und keine Änderung an Windows/macOS.
+- [ ] Laufzeitprüfung mit Audio-/Video-Testseiten unter Linux durchführen.
+- [ ] Entsprechende native Umsetzung für Windows WebView2 und macOS WKWebView ergänzen.
+- [ ] Weitere offene Policy-Felder (Cookies, WebRTC, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads) separat implementieren; sie gelten nicht als erledigt.
