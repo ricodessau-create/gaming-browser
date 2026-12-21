@@ -428,3 +428,15 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Persistente Webview-Freigaben/Widerruf untersuchen: Tauri dokumentiert, dass bereits persistent erlaubte oder verweigerte Berechtigungen den Handler umgehen können; der Handler allein ist daher keine Widerrufslösung.
 - [ ] Tests und CI ausführen; kein Actions-Lauf in diesem Schritt.
 
+## Schritt 46 – Persistente Berechtigungen: Plattformgrenzen geklärt (21.12.2026)
+
+- [x] Tauri 2.13 API-Quelltext geprüft: `on_permission_request` wird bei bereits persistent gespeicherten Entscheidungen nicht erneut aufgerufen.
+- [x] `Webview::clear_all_browsing_data()` geprüft: dokumentiert sind Cookies, Storage, Cache und Service Worker; die API ist kein dokumentierter Berechtigungs-Widerruf.
+- [x] Tauri-Profilisolation geprüft: `profile_identifier` trennt Webview-Browserdaten auf Windows und macOS; Linux wird nicht unterstützt. Das allein widerruft keine bereits gespeicherten Rechte im bestehenden Profil.
+- [x] WebView2 bietet auf nativer Ebene `GetNonDefaultPermissionSettingsAsync` und `SetPermissionStateAsync`; Zustand `Default` löscht eine gespeicherte Origin-Entscheidung. Tauri stellt dafür derzeit keine plattformübergreifende High-Level-API bereit.
+- [ ] Windows-Adapter in `native/webkit-filter` oder einem eng begrenzten Permission-Adapter ergänzen, um WebView2-Profilentscheidungen pro Origin auf Default zurückzusetzen; COM-Handler/Profile-Lebensdauer beachten.
+- [ ] macOS und Linux separat untersuchen; keine Windows-Fähigkeit als plattformübergreifend ausgeben.
+- [ ] Bei Policy-Deaktivierung bestehende Sessions sicher behandeln: bis zum bestätigten nativen Widerruf Webview schließen/neu erstellen und dokumentieren, dass dies allein persistente Profileinträge möglicherweise nicht entfernt.
+- [ ] Plattformtests für bereits erlaubte, anschließend deaktivierte und erneut angefragte Berechtigungen erstellen.
+
+**Quellen/technische Grundlage:** Tauri Webview API (Permission handler und clear browsing data), Microsoft WebView2 CoreWebView2Profile (permission settings). `clear_all_browsing_data` darf nicht als Permission-Reset missverstanden werden.
