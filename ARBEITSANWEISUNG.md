@@ -151,6 +151,19 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - [ ] Linux-CI-Build und Live-Test mit einer WebRTC-Testseite ausführen; nicht ausgeführt.
 - [ ] Windows-WebView2 und macOS-WKWebView nativ anbinden; dort wirkt dieser Linux-Adapter nicht.
 
+## Schritt 43 – Globale Cookie-Policy unter Linux nativ durchsetzen (21.12.2026)
+
+- [x] Linux/WebKitGTK liest die global gespeicherten Cookie-Vorgaben aus dem Host.
+- [x] `cookiesEnabled = false` wird auf `CookieAcceptPolicy::Never` abgebildet.
+- [x] Bei erlaubten Cookies und deaktivierten Drittanbieter-Cookies wird `NoThirdParty` gesetzt; bei explizit erlaubten Drittanbieter-Cookies `Always`.
+- [x] Die Policy wird am `WebsiteDataManager` der Seiten-Webview gesetzt und bei Synchronisierung erneut angewendet.
+- [ ] Pro-Website-Cookie-Ausnahmen sind ausdrücklich noch nicht durchgesetzt: WebKitGTK verwaltet die Annahmepolicy auf Ebene des WebsiteDataManager, nicht pro Origin. Dafür müssen getrennte Datenmanager/Storage-Isolationen entworfen und integriert werden, ohne Cookies zwischen normalen und privaten Sitzungen zu vermischen.
+- [ ] Laufzeittest mit First-Party-, Third-Party- und Cookie-Deaktivierungs-Testseiten unter Linux.
+- [ ] Windows-WebView2 und macOS-WKWebView nativ anbinden.
+- [ ] Linux-CI-Build nicht ausgeführt; Actions-Kontingent wird geschont.
+
+**API-Grundlage:** WebKitGTK `CookieManager::set_accept_policy` mit `Always`, `Never` und `NoThirdParty`. Die Einstellung gehört zum `WebsiteDataManager`; sie ist keine pro-Webview-/pro-Origin-Einstellung.
+
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
