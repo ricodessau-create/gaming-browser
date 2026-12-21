@@ -4522,8 +4522,10 @@ dependencies = [
 name = "webkit-filter"
 version = "0.1.0"
 dependencies = [
+ "webview2-com",
  "webkit2gtk",
  "webkit2gtk-sys",
+ "windows",
 ]
 
 [[package]]
