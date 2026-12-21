@@ -1,8 +1,8 @@
-//! Dünne, geprüfte Hülle um die WebKit-Content-Filter-C-API (nur Linux).
+//! Dünne, geprüfte Hülle um native WebKit- und WebView2-APIs.
 //!
 //! Die Bindings `webkit2gtk` bieten `WebKitUserContentFilterStore` nicht an, daher werden hier
-//! die FFI-Funktionen direkt aufgerufen. Das ist der einzige Ort im Projekt mit `unsafe`.
-//! Alle Funktionen müssen im GTK-Hauptthread laufen (in Tauri: innerhalb von `with_webview`).
+//! die FFI-Funktionen direkt aufgerufen. Windows-COM/unsafe für WebView2-Berechtigungen ist
+//! ebenfalls ausschließlich in diesem Adapter-Crate gekapselt.
 
 #[cfg(target_os = "linux")]
 mod linux;
