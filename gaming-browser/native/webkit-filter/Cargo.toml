@@ -9,3 +9,7 @@ description = "Andromeda – WebKit-Content-Blocker (einziger Ort mit unsafe-Cod
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=3.1.0"
 webkit2gtk-sys = "=3.1.0"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Foundation"] }
