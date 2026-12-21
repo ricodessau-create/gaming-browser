@@ -143,6 +143,14 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 - [ ] Tests für globale Werte, Website-Ausnahmen und sofortige Änderung bestehender Webviews ergänzen.
 - [ ] Cookies/Drittanbieter-Cookies, Autoplay, WebRTC, Geräteberechtigungen, Download-Policy, Ads/Tracker und Windows/macOS-Adapter implementieren.
 
+## Schritt 42 – WebRTC-Policy unter Linux nativ durchsetzen (21.12.2026)
+
+- [x] WebKitGTK-Bindings mit Feature `v2_38` aktiviert, das die seit WebKitGTK 2.38 verfügbare WebRTC-Einstellung bereitstellt.
+- [x] Die effektive globale/Origin-Policy wird auf `WebKitSettings::set_enable_webrtc` abgebildet; Änderungen werden wie die übrigen Linux-Privacy-Werte beim Synchronisieren bestehender Webviews erneut angewendet.
+- [x] WebRTC bleibt entsprechend dem Policy-Standard aktiv; bei deaktivierter Einstellung wird die WebRTC-Unterstützung der Engine abgeschaltet.
+- [ ] Linux-CI-Build und Live-Test mit einer WebRTC-Testseite ausführen; nicht ausgeführt.
+- [ ] Windows-WebView2 und macOS-WKWebView nativ anbinden; dort wirkt dieser Linux-Adapter nicht.
+
 ## Nächste Schritte
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
