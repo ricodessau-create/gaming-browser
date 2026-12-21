@@ -475,6 +475,11 @@ fn permission_response(
         tauri::webview::PermissionKind::Microphone => policy.microphone_enabled,
         tauri::webview::PermissionKind::Geolocation => policy.location_enabled,
         tauri::webview::PermissionKind::Notifications => policy.notifications_enabled,
+        tauri::webview::PermissionKind::ClipboardRead => policy.clipboard_enabled,
+        tauri::webview::PermissionKind::AutomaticDownloads => {
+            policy.automatic_downloads_enabled
+        }
+        tauri::webview::PermissionKind::Autoplay => policy.autoplay_enabled,
         _ => false,
     };
 
