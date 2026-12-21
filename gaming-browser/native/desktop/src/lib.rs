@@ -540,9 +540,62 @@ fn apply_page_privacy(webview: &Webview, policy: &PrivacySettings, global: &Priv
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn apply_page_privacy(webview: &Webview, policy: &PrivacySettings, _global: &PrivacySettings) {
+    use webkit_filter::WindowsPermission as Permission;
+
+    let Ok(url) = webview.url() else {
+        return;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return;
+    }
+
+    let origin = url.origin().ascii_serialization();
+    let mut disabled = Vec::new();
+    if !policy.camera_enabled {
+        disabled.push(Permission::Camera);
+    }
+    if !policy.microphone_enabled {
+        disabled.push(Permission::Microphone);
+    }
+    if !policy.location_enabled {
+        disabled.push(Permission::Geolocation);
+    }
+    if !policy.notifications_enabled {
+        disabled.push(Permission::Notifications);
+    }
+    if !policy.clipboard_enabled {
+        disabled.push(Permission::ClipboardRead);
+    }
+    if !policy.automatic_downloads_enabled {
+        disabled.push(Permission::AutomaticDownloads);
+    }
+    if !policy.autoplay_enabled {
+        disabled.push(Permission::Autoplay);
+    }
+
+    if disabled.is_empty() {
+        return;
+    }
+
+    if let Err(error) = webview.with_webview(move |platform| {
+        if let Err(error) = webkit_filter::revoke_disabled_permissions(
+            &platform.controller(),
+            &origin,
+            &disabled,
+        ) {
+            eprintln!("WebView2-Berechtigungen für {origin} konnten nicht zurückgesetzt werden: {error}");
+        }
+    }) {
+        eprintln!("WebView2-Zugriff für Berechtigungswiderruf fehlgeschlagen: {error}");
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn apply_page_privacy(_webview: &Webview, _policy: &PrivacySettings, _global: &PrivacySettings) {
-    // Native Policy-Adapter für WebView2 und WKWebView folgen separat.
+    // WKWebView bietet derzeit keine gleichwertige API zum gezielten Zurücksetzen
+    // persistenter Origin-Berechtigungen; siehe ARBEITSANWEISUNG.md.
 }
 
 /// Schaltet den Ton einer Seiten-Webview stumm (nur Linux/WebKitGTK; sonst wirkungslos).
