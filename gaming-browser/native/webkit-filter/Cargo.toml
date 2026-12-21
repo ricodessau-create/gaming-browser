@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Andromeda – WebKit-Content-Blocker (einziger Ort mit unsafe-Code, nur Linux)"
+description = "Andromeda – isolierte native WebKit- und WebView2-Adapter"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=3.1.0"
