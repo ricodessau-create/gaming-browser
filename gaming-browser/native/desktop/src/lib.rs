@@ -234,6 +234,7 @@ fn create_page(
     let title_tab = tab.id.clone();
     let window_app = app.clone();
     let download_app = app.clone();
+    let permission_app = app.clone();
 
     // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
     // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
@@ -247,8 +248,11 @@ fn create_page(
 
     let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
         .incognito(private_mode)
-        // Webseiten erhalten grundsätzlich keine Geräte- oder Standortberechtigungen.
-        .on_permission_request(|_webview, _kind| PermissionResponse::Deny)
+        // Neue Berechtigungsanfragen werden ausschließlich anhand der gespeicherten
+        // globalen/Origin-Policy entschieden; unbekannte Fähigkeiten bleiben gesperrt.
+        .on_permission_request(move |webview, kind| {
+            permission_response(&permission_app, &webview, kind)
+        })
         .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
         .on_page_load(move |_webview, payload| {
             if matches!(payload.event(), PageLoadEvent::Finished)
@@ -448,6 +452,36 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                 }
             }
         }
+    }
+}
+
+/// Entscheidet neue Webview-Berechtigungsanfragen anhand der effektiven Origin-Policy.
+/// Unbekannte oder nicht unterstützte Berechtigungsarten bleiben standardmäßig gesperrt.
+fn permission_response(
+    app: &AppHandle,
+    webview: &Webview,
+    kind: tauri::webview::PermissionKind,
+) -> PermissionResponse {
+    let Ok(url) = webview.url() else {
+        return PermissionResponse::Deny;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return PermissionResponse::Deny;
+    }
+
+    let policy = effective_privacy_settings(app, url.as_str());
+    let allowed = match kind {
+        tauri::webview::PermissionKind::Camera => policy.camera_enabled,
+        tauri::webview::PermissionKind::Microphone => policy.microphone_enabled,
+        tauri::webview::PermissionKind::Geolocation => policy.location_enabled,
+        tauri::webview::PermissionKind::Notifications => policy.notifications_enabled,
+        _ => false,
+    };
+
+    if allowed {
+        PermissionResponse::Allow
+    } else {
+        PermissionResponse::Deny
     }
 }
 
