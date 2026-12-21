@@ -857,7 +857,7 @@ fn install_shields(
 /// Im Strikt-Modus bleibt eine Seite mit benötigten, aber nicht verfügbaren Filtern leer.
 /// Ohne Filterregeln ist die Navigation sicher; außerhalb des Strikt-Modus wird die
 /// Seite wie bisher ohne nativen Filter fortgesetzt.
-#[cfg(not(target_os = "linux))]
+#[cfg(not(target_os = "linux"))]
 fn install_shields(
     _app: &AppHandle,
     webview: &Webview,
