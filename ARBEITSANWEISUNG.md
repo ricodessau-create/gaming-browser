@@ -451,3 +451,22 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [x] Workflow erhält nur `actions: write`; kein Checkout und kein Zugriff auf Repository-Inhalte nötig.
 - [ ] Workflow-Ausführung nach dem Push bzw. beim nächsten Zeitplan kontrollieren; bis dahin ist die Bereinigung im Repository hinterlegt, aber noch nicht live bestätigt.
 - [x] Hinweis: GitHub führt geplante Workflows nur aus dem Default-Branch aus. Die tägliche Automatik wird daher erst aktiv, wenn dieser Workflow nach `main` übernommen wurde; manuell lässt er sich auf dem Arbeitsbranch starten.
+
+
+## Schritt 48 – Strikt-Modus bei fehlendem Plattformfilter korrekt behandeln (21.12.2026)
+
+- [x] Fehler gefunden: Auf Windows/macOS war der native Shields-Adapter noch ein No-op. Wenn der Strikt-Modus deshalb die initiale Navigation auf `about:blank` verschob, wurde die Zielnavigation nie fortgesetzt – auch dann nicht, wenn gar keine Filterregeln erforderlich waren.
+- [x] Nicht-Linux-Fallback korrigiert: Ohne Regeln wird die Navigation fortgesetzt; mit benötigten Regeln bleibt die Seite im Strikt-Modus gesperrt, solange kein nativer Filter verfügbar ist.
+- [x] Außerhalb des Strikt-Modus wird die Navigation bzw. ein Reload wie vorgesehen fortgesetzt; es wird dabei ausdrücklich kein installierter Filter vorgetäuscht.
+- [ ] Windows/macOS-Adapter weiterhin implementieren; dieser Fix ersetzt keine nativen Filter.
+- [ ] Regressionstests für alle Kombinationen aus Regeln vorhanden/fehlend, Strikt-Modus an/aus und Navigation/Reload ergänzen.
+- [ ] Formatierung, Workspace-Tests, Clippy und plattformspezifische CI ausführen.
+
+## Schritt 49 – Plattformgrenzen für persistente Berechtigungen präzisiert (21.12.2026)
+
+- [x] Windows WebView2: `CoreWebView2Profile.GetNonDefaultPermissionSettingsAsync` kann gespeicherte Abweichungen auflisten; `SetPermissionStateAsync(..., Default)` setzt die Origin-Berechtigung auf den Standard zurück und löscht den gespeicherten Zustand.
+- [x] macOS WKWebView: `WKUIDelegate` stellt Entscheidungs-Callbacks für Medienaufnahme (Kamera/Mikrofon) und Geräteorientierung/-bewegung bereit; Apple dokumentiert für `WKWebsiteDataStore` die Verwaltung von Website-Daten und Profilen, aber keine gleichwertige API zum Auflisten und Zurücksetzen gespeicherter Origin-Berechtigungen wie WebView2.
+- [x] Linux WebKitGTK: `WebKitWebView::permission-request` und `WebKitPermissionRequest.allow/deny` ermöglichen Entscheidungen bei Anfragen. In der geprüften öffentlichen API-Dokumentation wurde keine entsprechende API zum Auflisten und gezielten Zurücksetzen persistenter Origin-Freigaben gefunden.
+- [x] Konsequenz: Neue Anfragen können durch den Browser-Handler kontrolliert werden; das Entfernen alter, bereits gespeicherter Freigaben ist plattformabhängig und darf bis zu einer nachgewiesenen nativen Lösung nicht als erledigt gelten.
+- [ ] WebView2-Adapter implementieren und auf tatsächlicher Windows-Laufzeit testen.
+- [ ] macOS/Linux mit echten Profilen und bereits erteilten Geräteberechtigungen testen; falls kein gezielter Widerruf möglich ist, sichere alternative Profilstrategie spezifizieren.
