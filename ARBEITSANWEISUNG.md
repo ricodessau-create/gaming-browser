@@ -417,3 +417,14 @@ API-Referenzen:
 - [ ] Rust-Formatierung, Workspace-Tests, Clippy und plattformspezifische CI ausführen; in diesem Schritt kein Actions-Lauf gestartet.
 
 API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; on_permission_request gilt für neue Anfragen. Bereits gespeicherte Entscheidungen können außerhalb des Handlers angewendet werden.
+
+## Schritt 45 – Weitere Webview-Berechtigungsarten an Privacy-Policy binden (21.12.2026)
+
+- [x] ClipboardRead wird an clipboardEnabled gebunden.
+- [x] AutomaticDownloads wird an automaticDownloadsEnabled gebunden.
+- [x] Autoplay-Berechtigungsanfragen werden an autoplayEnabled gebunden.
+- [x] Nicht explizit modellierte Fähigkeiten (z. B. DisplayCapture, MIDI, Sensors, FileSystemAccess) bleiben gesperrt.
+- [ ] Prüfen, ob die jeweilige Plattform diese PermissionKind-Varianten tatsächlich auslöst und ob zusätzlich native Settings erforderlich sind.
+- [ ] Persistente Webview-Freigaben/Widerruf untersuchen: Tauri dokumentiert, dass bereits persistent erlaubte oder verweigerte Berechtigungen den Handler umgehen können; der Handler allein ist daher keine Widerrufslösung.
+- [ ] Tests und CI ausführen; kein Actions-Lauf in diesem Schritt.
+
