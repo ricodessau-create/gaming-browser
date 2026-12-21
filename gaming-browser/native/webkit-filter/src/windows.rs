@@ -72,7 +72,9 @@ pub fn revoke_disabled_permissions(
             };
 
             let handler = SetPermissionStateCompletedHandler::create(Box::new(|result| {
-                result?;
+                if let Err(error) = result {
+                    eprintln!("WebView2-Permission-State konnte nicht abgeschlossen werden: {error}");
+                }
                 Ok(())
             }));
             profile4
