@@ -6,8 +6,12 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "windows")]
+mod windows;
 #[cfg(target_os = "linux")]
 pub use linux::apply;
+#[cfg(target_os = "windows")]
+pub use windows::{Permission as WindowsPermission, revoke_disabled_permissions};
 
 /// Auf anderen Systemen noch nicht umgesetzt: ruft `done` sofort auf, es wird nichts blockiert.
 #[cfg(not(target_os = "linux"))]
