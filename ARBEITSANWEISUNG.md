@@ -440,3 +440,13 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Plattformtests für bereits erlaubte, anschließend deaktivierte und erneut angefragte Berechtigungen erstellen.
 
 **Quellen/technische Grundlage:** Tauri Webview API (Permission handler und clear browsing data), Microsoft WebView2 CoreWebView2Profile (permission settings). `clear_all_browsing_data` darf nicht als Permission-Reset missverstanden werden.
+
+
+## Schritt 47 – Alte GitHub-Actions-Läufe automatisch bereinigen (21.12.2026)
+
+- [x] Neuer Workflow `.github/workflows/cleanup-old-runs.yml` ergänzt.
+- [x] Täglicher Lauf um 03:17 UTC sowie manueller Start über `workflow_dispatch`.
+- [x] Löscht ausschließlich abgeschlossene Workflow-Runs, deren Erstellungszeitpunkt mehr als 10 Tage zurückliegt.
+- [x] Aktueller Cleanup-Lauf und noch laufende/ausstehende Runs werden nicht gelöscht.
+- [x] Workflow erhält nur `actions: write`; kein Checkout und kein Zugriff auf Repository-Inhalte nötig.
+- [ ] Workflow-Ausführung nach dem Push bzw. beim nächsten Zeitplan kontrollieren; bis dahin ist die Bereinigung im Repository hinterlegt, aber noch nicht live bestätigt.
