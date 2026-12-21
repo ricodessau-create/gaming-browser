@@ -470,3 +470,20 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [x] Konsequenz: Neue Anfragen können durch den Browser-Handler kontrolliert werden; das Entfernen alter, bereits gespeicherter Freigaben ist plattformabhängig und darf bis zu einer nachgewiesenen nativen Lösung nicht als erledigt gelten.
 - [ ] WebView2-Adapter implementieren und auf tatsächlicher Windows-Laufzeit testen.
 - [ ] macOS/Linux mit echten Profilen und bereits erteilten Geräteberechtigungen testen; falls kein gezielter Widerruf möglich ist, sichere alternative Profilstrategie spezifizieren.
+
+
+## Schritt 50 – Windows: gespeicherte Berechtigungen nativ zurücksetzen (21.12.2026)
+
+- [x] Isolierten Windows-Adapter in `native/webkit-filter/src/windows.rs` angelegt; COM/unsafe bleibt außerhalb von `native/desktop`.
+- [x] Adapter verwendet WebView2 `ICoreWebView2_13::Profile` und `ICoreWebView2Profile4::SetPermissionState`.
+- [x] Für deaktivierte Policy-Felder werden gespeicherte Zustände pro Origin auf `COREWEBVIEW2_PERMISSION_STATE_DEFAULT` gesetzt. WebView2 löscht damit die im Profil gespeicherte explizite Entscheidung.
+- [x] Abgedeckt: Kamera, Mikrofon, Geolocation, Benachrichtigungen, ClipboardRead, MultipleAutomaticDownloads und Autoplay.
+- [x] Desktop ruft den Adapter beim Anwenden der effektiven Origin-Policy auf bestehenden und neu angelegten Windows-Webviews auf.
+- [x] Asynchrone COM-Abschlussfehler werden protokolliert; unmittelbare COM-Fehler werden an den Aufrufer gemeldet.
+- [x] Direkte Windows-Abhängigkeiten und Cargo.lock ergänzt.
+- [ ] Windows-CI/Build ausführen und API-/Typkompatibilität verifizieren; in diesem Schritt wurde bewusst kein Actions-Lauf gestartet.
+- [ ] Laufzeittest: gespeicherte Allow-Entscheidung setzen, Policy deaktivieren, prüfen, dass Profilzustand auf Default zurückgeht und Tauri die nächste Anfrage blockiert.
+- [ ] Wiederholte Zurücksetzungen pro Origin bei unveränderter Policy durch einen Policy-Fingerprint-Cache vermeiden.
+- [ ] Windows-Permission-Adapter um alle weiteren durch Andromeda künftig unterstützten PermissionKind-Werte erweitern; unbekannte Fähigkeiten bleiben gesperrt.
+
+**Technische Grundlage:** WebView2 dokumentiert, dass `SetPermissionState(..., Default)` den gespeicherten Zustand im Profil löscht und das Standardverhalten wiederherstellt. Der Aufruf ist asynchron. Tauri entscheidet neue Anfragen weiterhin anhand der aktuellen Andromeda-Policy.
