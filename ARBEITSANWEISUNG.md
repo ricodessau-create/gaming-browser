@@ -9,7 +9,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks.
 - [x] Tab-Sleeping mit Ausnahmen für aktive, angeheftete, Audio- und Spieleseiten.
 - [x] Stumm-, Schlaf- und Pin-Indikatoren unabhängig kombinierbar.
-- [x] Berechtigungsanfragen werden auf Windows, macOS und Linux aktuell pauschal abgelehnt.
+- [x] Neue Kamera-, Mikrofon-, Standort- und Benachrichtigungsanfragen werden anhand der effektiven globalen/Origin-Policy entschieden; unbekannte Berechtigungsarten bleiben gesperrt. Persistente Plattformentscheidungen müssen separat widerrufen/getestet werden.
 - [x] Linux-Shields mit WebKit-Content-Filter und Fail-closed-Verhalten für Strikt.
 - [x] Linux-WebKit setzt JavaScript, automatisches Laden von Bildern, JavaScript-Zwischenablagezugriff und automatische JavaScript-Pop-ups anhand der effektiven globalen/Website-Policy um.
 - [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
@@ -25,7 +25,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
 - [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen und Website-Ausnahmen können gespeichert und geladen werden.
 - [ ] Native Durchsetzung der restlichen gespeicherten Werte in den Webseiten-Webviews implementieren. Unter Linux wirken bereits JavaScript, Bilder, Zwischenablage und automatische Pop-ups; andere Felder sind noch nicht durchgesetzt.
-- [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
+- [ ] Benutzergeführte Berechtigungsdialoge mit einmalig/Sitzung/dauerhaft/verweigern ergänzen; aktuell werden gespeicherte An/Aus-Policies für neue Anfragen pro Origin ausgewertet, ohne interaktiven Prompt.
 - [x] Linux: JavaScript, Bilder, Zwischenablagezugriff und automatische JavaScript-Pop-ups pro effektiver Origin-Policy nativ steuern.
 - [ ] Cookies, Drittanbieter-Cookies, Autoplay, WebRTC, automatische Downloads sowie Windows-/macOS-Durchsetzung implementieren.
 - [x] Globale Einstellungen und Origin-basierte Website-Ausnahmen sind im Policy-Modell, IPC und in der Einstellungsoberfläche vorhanden; „Global“ entfernt die jeweilige Ausnahme und übernimmt wieder den globalen Wert.
@@ -54,7 +54,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] CI auf Ubuntu, Windows und macOS grün halten.
 - [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
 
-**Wichtig:** Tauri `on_permission_request` lehnt aktuell jede Anfrage ab. Das ist nur ein sicherer Zwischenstand und muss durch die konfigurierbare Policy-Verwaltung ersetzt werden. Bereits gespeicherte Berechtigungsentscheidungen können laut Tauri außerhalb dieses Handlers liegen und müssen separat getestet werden.
+**Wichtig:** Tauri `on_permission_request` wertet neue Anfragen anhand der effektiven Policy aus. Bereits persistierte Plattformentscheidungen können den Handler laut Tauri umgehen; Widerruf, Ablauf und Verhalten nach Policy-Änderungen müssen separat getestet werden. Bis dahin darf die UI keine sofortige Widerrufsgarantie versprechen.
 
 **YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
 
@@ -404,3 +404,16 @@ API-Referenzen:
 - [ ] Laufzeitprüfung mit Audio-/Video-Testseiten unter Linux durchführen.
 - [ ] Entsprechende native Umsetzung für Windows WebView2 und macOS WKWebView ergänzen.
 - [ ] Weitere offene Policy-Felder (Cookies, WebRTC, Kamera, Mikrofon, Standort, Benachrichtigungen und automatische Downloads) separat implementieren; sie gelten nicht als erledigt.
+
+## Schritt 44 – Geräte- und Standortberechtigungen an Policy anbinden (21.12.2026)
+
+- [x] Tauri 2.13.0 API verifiziert: PermissionKind umfasst Kamera, Mikrofon, Geolocation und Notifications; PermissionResponse unterstützt Allow/Deny/Default.
+- [x] Neue Berechtigungsanfragen lesen die aktuelle Webview-URL und lösen die effektive globale/Origin-Policy auf.
+- [x] Kamera, Mikrofon, Standort und Benachrichtigungen werden nur bei explizit aktivierter effektiver Einstellung erlaubt.
+- [x] Nicht-HTTP(S)-URLs, URL-Lesefehler und alle unbekannten Berechtigungstypen werden abgelehnt.
+- [ ] Interaktive Prompts sowie einmalige/Sitzungs-/dauerhafte Freigaben ergänzen.
+- [ ] Persistente Browser-/Plattformentscheidungen und deren Widerruf nach Änderung einer Policy testen; Tauri weist darauf hin, dass gespeicherte Entscheidungen neue Handler-Aufrufe umgehen können.
+- [ ] Linux-, Windows- und macOS-Live-Tests mit Kamera-/Mikrofon-/Standort-/Benachrichtigungstestseiten durchführen.
+- [ ] Rust-Formatierung, Workspace-Tests, Clippy und plattformspezifische CI ausführen; in diesem Schritt kein Actions-Lauf gestartet.
+
+API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; on_permission_request gilt für neue Anfragen. Bereits gespeicherte Entscheidungen können außerhalb des Handlers angewendet werden.
