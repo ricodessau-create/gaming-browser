@@ -854,15 +854,28 @@ fn install_shields(
 }
 
 /// Windows/macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
-#[cfg(not(target_os = "linux"))]
+/// Im Strikt-Modus bleibt eine Seite mit benötigten, aber nicht verfügbaren Filtern leer.
+/// Ohne Filterregeln ist die Navigation sicher; außerhalb des Strikt-Modus wird die
+/// Seite wie bisher ohne nativen Filter fortgesetzt.
+#[cfg(not(target_os = "linux))]
 fn install_shields(
     _app: &AppHandle,
-    _webview: &Webview,
-    _rules: Option<(String, String)>,
-    _then_load: Option<Url>,
-    _reload: bool,
-    _fail_closed: bool,
+    webview: &Webview,
+    rules: Option<(String, String)>,
+    then_load: Option<Url>,
+    reload: bool,
+    fail_closed: bool,
 ) {
+    if rules.is_some() && fail_closed {
+        eprintln!("Shields: nativer Filter auf dieser Plattform nicht verfügbar; Strikt-Modus blockiert Navigation");
+        return;
+    }
+
+    if let Some(url) = then_load {
+        let _ = webview.navigate(url);
+    } else if reload {
+        let _ = webview.reload();
+    }
 }
 
 #[cfg(target_os = "linux")]
