@@ -450,3 +450,4 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [x] Aktueller Cleanup-Lauf und noch laufende/ausstehende Runs werden nicht gelöscht.
 - [x] Workflow erhält nur `actions: write`; kein Checkout und kein Zugriff auf Repository-Inhalte nötig.
 - [ ] Workflow-Ausführung nach dem Push bzw. beim nächsten Zeitplan kontrollieren; bis dahin ist die Bereinigung im Repository hinterlegt, aber noch nicht live bestätigt.
+- [x] Hinweis: GitHub führt geplante Workflows nur aus dem Default-Branch aus. Die tägliche Automatik wird daher erst aktiv, wenn dieser Workflow nach `main` übernommen wurde; manuell lässt er sich auf dem Arbeitsbranch starten.
