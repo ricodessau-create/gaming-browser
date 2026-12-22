@@ -504,3 +504,18 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Keine GitHub-Actions-Ausführung in diesem Schritt; Actions-Minuten werden geschont.
 
 **Technische Grundlage:** Microsoft WebView2 API-Dokumentation zu WebResourceRequested, AddWebResourceRequestedFilter und Response-Overrides; Rust-Bindings webview2-com 0.39.1. Die Recherche bestätigt die Interception-API, nicht bereits eine fertige oder getestete Andromeda-Implementierung.
+
+
+## Schritt 52 – WebView2-Filter-API: Iframe-Abdeckung korrigiert (22.12.2026)
+
+- [x] Aktuelle Microsoft-Dokumentation erneut geprüft: `AddWebResourceRequestedFilter` ist inzwischen als veraltet markiert und erfasst nur Hauptframes sowie gleich-originige Iframes.
+- [x] Sicherheitsrelevante Konsequenz festgehalten: Mit der alten API würden Requests aus cross-origin Iframes am Event-Handler vorbeilaufen. Das wäre eine stille Shields-Umgehung.
+- [x] Neue API-Anforderung festgelegt: `AddWebResourceRequestedFilterWithRequestSourceKinds` (WebView2 Interface ab Version 22) verwenden und die gewünschten Request-Source-Kinds explizit setzen. Die erforderliche SDK-/Runtime-Mindestversion muss vor dem Adapter-Build gegen die gebündelten Bindings geprüft werden.
+- [x] Event-Handler muss alle relevanten HTTP(S)-Ressourcen-Kontexte erfassen; die eigentliche Entscheidung erfolgt anhand der Request-URL und eines verlässlich ermittelten First-Party-Kontexts.
+- [x] Keine First-Party-Zuordnung aus der aktuellen Top-Level-URL ableiten, wenn der Request aus einem iframe stammt: Das wäre fachlich falsch und könnte Strict entweder umgehen oder legitime Ressourcen blockieren.
+- [ ] Rust-Binding für `AddWebResourceRequestedFilterWithRequestSourceKinds` und die zugehörigen Request-Source-Kinds in `webview2-com 0.39.1` prüfen; falls nicht vorhanden, gezielte Dependency-/SDK-Aktualisierung bewerten.
+- [ ] Erst danach den Windows-Adapter implementieren. Standard-Regeln dürfen nur nach bestätigter Filterregistrierung als aktiv gelten; Strict bleibt bis zu einer belastbaren Frame-Origin-Zuordnung fail-closed.
+- [ ] Tests für Hauptframe, same-origin iframe, cross-origin iframe, Redirects und unbekannte ResourceContext-Werte ergänzen.
+- [ ] Kein CI-Lauf gestartet; Actions-Minuten werden geschont.
+
+**Microsoft-Referenz:** WebView2 dokumentiert ausdrücklich, dass der ältere Filter nur Hauptframes und same-origin Iframes erfasst und für vollständige Iframe-Abdeckung die neue Request-Source-Kinds-API verwendet werden soll.
