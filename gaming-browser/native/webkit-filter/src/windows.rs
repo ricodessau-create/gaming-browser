@@ -138,3 +138,81 @@ pub fn should_block_request(
     };
     rules.blocks_request(&url, resource_type(context))
 }
+
+#[cfg(test)]
+mod shields_tests {
+    use super::*;
+
+    fn rules() -> NativeShieldRules {
+        NativeShieldRules {
+            blocked_hosts: vec!["ads.example".to_string()],
+            blocked_resource_types: vec![
+                ResourceType::Script,
+                ResourceType::Image,
+                ResourceType::Stylesheet,
+                ResourceType::Xhr,
+                ResourceType::Other,
+            ],
+            strict_third_party: false,
+        }
+    }
+
+    #[test]
+    fn standard_blocks_listed_hosts_and_subdomains() {
+        let policy = rules();
+        assert!(should_block_request(
+            &policy,
+            "https://ads.example/banner.js",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        ));
+        assert!(should_block_request(
+            &policy,
+            "https://cdn.ads.example/pixel",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+        ));
+        assert!(!should_block_request(
+            &policy,
+            "https://notads.example/pixel",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+        ));
+    }
+
+    #[test]
+    fn documents_and_non_web_schemes_are_not_blocked() {
+        let policy = rules();
+        assert!(!should_block_request(
+            &policy,
+            "https://ads.example/frame",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+        ));
+        assert!(!should_block_request(
+            &policy,
+            "file:///ads.example/banner.js",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        ));
+    }
+
+    #[test]
+    fn resource_contexts_map_to_shared_policy_types() {
+        assert_eq!(
+            resource_type(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT),
+            ResourceType::Script
+        );
+        assert_eq!(
+            resource_type(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE),
+            ResourceType::Image
+        );
+        assert_eq!(
+            resource_type(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET),
+            ResourceType::Stylesheet
+        );
+        assert_eq!(
+            resource_type(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH),
+            ResourceType::Xhr
+        );
+        assert_eq!(
+            resource_type(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT),
+            ResourceType::Document
+        );
+    }
+}
