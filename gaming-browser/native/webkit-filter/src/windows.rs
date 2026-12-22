@@ -39,7 +39,7 @@ pub fn blocked_response(
     environment: &ICoreWebView2Environment,
 ) -> Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceResponse, String> {
     let reason = HSTRING::from("Forbidden");
-    let headers = HSTRING::from("Content-Length: 0\\r\\nCache-Control: no-store");
+    let headers = HSTRING::from("Content-Length: 0\r\nCache-Control: no-store");
 
     // WebView2 dokumentiert NULL als gültigen Response-Body für leere Antworten.
     unsafe {
