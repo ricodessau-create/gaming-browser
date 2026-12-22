@@ -6,6 +6,9 @@ license.workspace = true
 rust-version.workspace = true
 description = "Andromeda – isolierte native WebKit- und WebView2-Adapter"
 
+[dependencies]
+network-engine.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=3.1.0"
 webkit2gtk-sys = "=3.1.0"
