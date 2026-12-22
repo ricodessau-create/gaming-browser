@@ -664,3 +664,7 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 
 - [x] Fehler der plattformneutralen Policy werden im Eventhandler nicht mehr als Freigabe behandelt; im Zweifel wird der Request blockiert.
 - [ ] WebView2-Request-Source-Kinds für Service-/Shared-Worker müssen wegen Profil-weitem Eventverhalten separat zentralisiert werden; die jetzige per-Webview-Registrierung ist dafür noch nicht freigegeben.
+
+
+- [x] Per-Webview-Filter auf `DOCUMENT` begrenzt, damit Service-/Shared-Worker-Anfragen nicht mehrfach über jede Tab-Webview registriert werden.
+- [ ] Worker-Anfragen benötigen später einen zentralen, profilweiten Interceptor; bis dahin sind sie ausdrücklich nicht durch diesen Adapter abgedeckt.
