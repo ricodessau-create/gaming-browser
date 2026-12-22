@@ -4,6 +4,8 @@
 //! die FFI-Funktionen direkt aufgerufen. Windows-COM/unsafe für WebView2-Berechtigungen ist
 //! ebenfalls ausschließlich in diesem Adapter-Crate gekapselt.
 
+pub use network_engine::NativeShieldRules;
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "windows")]
