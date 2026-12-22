@@ -588,3 +588,21 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Kein CI-Lauf gestartet.
 
 **Commits:** `793ee99` (Matcher und Tests), `b13e648` (String-Vergleich präzisiert).
+
+
+## Schritt 57 – Windows-ResourceContext und Standard-Policy verbunden (22.12.2026)
+
+- [x] Windows-Adapter importiert das gemeinsame NativeShieldRules-Modell statt WebKit-JSON-Regeln auszuwerten.
+- [x] WebView2-ResourceContext wird auf die gemeinsamen Typen Script, Image, Stylesheet, Xhr, Document und Other abgebildet.
+- [x] should_block_request prüft Ziel-URL, HTTP(S)-Schema, Ressourcentyp und exakte Host-/Subdomain-Grenzen über denselben Matcher wie die plattformneutrale Policy.
+- [x] Tests ergänzt für gelistete Hosts, Subdomains, falsche Suffix-Treffer, Dokument-Ausnahme, Nicht-Web-Schema und ResourceContext-Mapping.
+- [x] API-Signaturen erneut geprüft: WebResourceRequestedEventHandler::create, add_WebResourceRequested, ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds, Request, ResourceContext und SetResponse sind in webview2-com 0.39.1 vorhanden.
+- [ ] Der Eventhandler ist noch NICHT an die echte Tauri-WebView gebunden. Die neue Funktion ist aktuell nur die Policy-Prüfung, kein aktiver Request-Interceptor.
+- [ ] Als nächster Schritt muss die Registrierung vor der ersten Navigation erfolgen; COM-Token und Handler müssen pro WebView sicher gehalten und beim Tab-Schließen entfernt werden.
+- [ ] Danach 403-Blockantwort mit CreateWebResourceResponse/SetResponse implementieren und Fehlerpfade behandeln.
+- [ ] Strict bleibt zurückgehalten, bis die tatsächliche initiierende Frame-Origin zuverlässig ermittelt wird.
+- [ ] Windows-Cross-Compile und Laufzeittests bleiben offen; kein CI-Lauf gestartet.
+
+Commits: e459c8f (Windows-Policy-Adapter), 4cb9b52 (öffentliche Prüffunktion), 89b03fa (korrekter WebView2-ResourceContext-Typ), f603ec6 (Windows-Policy-Tests).
+
+API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebView2_22 und WebResourceRequested.
