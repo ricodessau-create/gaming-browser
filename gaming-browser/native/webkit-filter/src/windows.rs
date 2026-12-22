@@ -13,7 +13,7 @@ use webview2_com::{
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-        COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
         ICoreWebView2,
         ICoreWebView2_2,
         ICoreWebView2_22,
@@ -55,7 +55,9 @@ pub fn blocked_response(
 
 /// Registriert den nativen WebResourceRequested-Interceptor vor der ersten Navigation.
 /// Der COM-Event-Sink wird von WebView2 gehalten; zurückgegeben wird der Event-Token
-/// für die spätere explizite Abmeldung beim Schließen/Ersetzen der Webview.
+/// für die spätere explizite Abmeldung beim Schließen/Ersetzen der Webview. Es werden
+/// nur Document-Quellen registriert: Worker-Quellen sind profilweit und müssen zentral
+/// auf genau einer Webview pro Profil behandelt werden, nicht parallel pro Tab.
 pub fn register_shields(
     webview: &ICoreWebView2,
     rules: NativeShieldRules,
@@ -71,7 +73,7 @@ pub fn register_shields(
             .AddWebResourceRequestedFilterWithRequestSourceKinds(
                 &filter,
                 COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
             )
             .map_err(|error| error.to_string())?;
     }
@@ -111,7 +113,7 @@ pub fn register_shields(
             let _ = webview22.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
                 &filter,
                 COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
             );
         }
         return Err(error.to_string());
@@ -128,7 +130,7 @@ pub fn unregister_shields(webview: &ICoreWebView2, token: i64) -> Result<(), Str
         webview22.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
             &filter,
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT,
         )
     };
     event_result.map_err(|error| error.to_string())?;
