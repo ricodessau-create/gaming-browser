@@ -1,7 +1,17 @@
 //! Windows-WebView2-Adapter für persistente Origin-Berechtigungen.
 //! COM/unsafe bleibt bewusst in diesem nativen Adapter-Crate isoliert.
 
+use network_engine::{NativeShieldRules, ResourceType};
+use url::Url;
 use webview2_com::{
+    Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+    },
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
         COREWEBVIEW2_PERMISSION_KIND_CAMERA,
@@ -90,4 +100,34 @@ pub fn revoke_disabled_permissions(
     };
 
     result
+}
+
+
+/// Übersetzt WebView2s ResourceContext in den plattformneutralen Ressourcentyp.
+/// Dokumente bleiben grundsätzlich erlaubt: WebView2 unterscheidet hier nicht
+/// zuverlässig zwischen Top-Level-Navigation und iframe-Dokument.
+fn resource_type(context: i32) -> ResourceType {
+    match context {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => ResourceType::Document,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => ResourceType::Script,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => ResourceType::Image,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => ResourceType::Stylesheet,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST
+        | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => ResourceType::Xhr,
+        _ => ResourceType::Other,
+    }
+}
+
+/// Prüft eine WebView2-Anfrage gegen die gemeinsame Host-Blockliste.
+/// Diese Funktion ist die getestete Policy-Grenze; die COM-Eventregistrierung
+/// muss vor der ersten Navigation erfolgen und pro Webview gehalten werden.
+pub fn should_block_request(
+    rules: &NativeShieldRules,
+    request_url: &str,
+    context: i32,
+) -> bool {
+    let Ok(url) = Url::parse(request_url) else {
+        return false;
+    };
+    rules.blocks_request(&url, resource_type(context))
 }
