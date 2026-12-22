@@ -126,6 +126,27 @@ pub fn register_shields(
     Ok(token)
 }
 
+/// Tauri-Adapter: registriert Shields direkt über den nativen WebView2-Controller.
+/// Die COM-Konvertierung bleibt in diesem Crate, damit `native/desktop` unsafe-frei bleibt.
+pub fn register_shields_controller(
+    controller: &ICoreWebView2Controller,
+    rules: NativeShieldRules,
+) -> Result<i64, String> {
+    let webview = unsafe { controller.CoreWebView2() }
+        .map_err(|error| error.to_string())?;
+    register_shields(&webview, rules)
+}
+
+/// Tauri-Adapter: meldet einen zuvor über denselben Controller registrierten Handler ab.
+pub fn unregister_shields_controller(
+    controller: &ICoreWebView2Controller,
+    token: i64,
+) -> Result<(), String> {
+    let webview = unsafe { controller.CoreWebView2() }
+        .map_err(|error| error.to_string())?;
+    unregister_shields(&webview, token)
+}
+
 /// Entfernt Eventhandler und den zugehörigen Wildcard-Filter einer Webview.
 pub fn unregister_shields(webview: &ICoreWebView2, token: i64) -> Result<(), String> {
     let webview22: ICoreWebView2_22 = webview.cast().map_err(|error| error.to_string())?;
