@@ -88,7 +88,14 @@ pub fn register_shields(
         let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT(0);
         unsafe { args.ResourceContext(&mut context)?; }
 
-        if should_block_request(&rules, &request_url, context).unwrap_or(false) {
+        let blocked = match should_block_request(&rules, &request_url, context) {
+            Ok(blocked) => blocked,
+            Err(reason) => {
+                eprintln!("Shields-Policyfehler; Request wird vorsorglich blockiert: {reason}");
+                true
+            }
+        };
+        if blocked {
             let webview2: ICoreWebView2_2 = sender.cast()?;
             let environment = unsafe { webview2.Environment()? };
             let response = blocked_response(&environment)?;
