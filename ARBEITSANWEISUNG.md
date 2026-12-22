@@ -687,3 +687,11 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [ ] Fehler beim Cast auf ICoreWebView2_2 bzw. beim Erzeugen/Setzen der Response können weiterhin nicht garantiert abgefangen werden; diese Plattformfehler brauchen eigene Laufzeitbehandlung.
 - [ ] Adapter in native/desktop integrieren und vor Navigation registrieren.
 - [ ] Event-Token-Lifecycle, profilweite Worker-Behandlung sowie Windows-Build und Live-Tests offen.
+
+## Schritt 65 – Tauri-Controller-Brücke für Windows-Shields (22.12.2026)
+
+- [x] `webkit-filter` stellt sichere Adapterfunktionen für Registrierung und Abmeldung direkt über `ICoreWebView2Controller` bereit.
+- [x] Das notwendige `CoreWebView2()`-COM/unsafe bleibt vollständig im nativen Adapter-Crate; `native/desktop` muss dafür nicht von `forbid(unsafe_code)` abweichen.
+- [x] Vorhandene Funktionen `register_shields`/`unregister_shields` bleiben erhalten; die neuen Controller-Funktionen delegieren an dieselbe Implementierung.
+- [ ] Desktop-Aufrufer, Token-Lebenszyklus bei Tab-Schließen/Neuerzeugen und Filter-Updates integrieren.
+- [ ] Windows-Cross-Compile und Live-Test ausführen; in diesem Schritt nicht ausgeführt. Keine CI gestartet.
