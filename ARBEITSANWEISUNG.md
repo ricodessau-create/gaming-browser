@@ -668,3 +668,13 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 
 - [x] Per-Webview-Filter auf `DOCUMENT` begrenzt, damit Service-/Shared-Worker-Anfragen nicht mehrfach über jede Tab-Webview registriert werden.
 - [ ] Worker-Anfragen benötigen später einen zentralen, profilweiten Interceptor; bis dahin sind sie ausdrücklich nicht durch diesen Adapter abgedeckt.
+
+## Schritt 63 – Windows-Shields: fehlerhafte Request-URLs fail-closed behandeln (22.12.2026)
+
+- [x] Die WebView2-Policy-Prüfung gibt bei nicht parsebaren Request-URLs keinen Freigabe-Default mehr zurück.
+- [x] Ein Parsefehler wird als Policyfehler an den Eventhandler weitergereicht; dessen bestehender Fehlerpfad setzt eine leere 403-Antwort.
+- [x] Regressionstest ergänzt, der sicherstellt, dass eine fehlerhafte URL nicht stillschweigend freigegeben wird.
+- [ ] Windows-Adapter weiterhin nicht in native/desktop verdrahtet; Registrierung muss vor Navigation erfolgen.
+- [ ] Event-Token pro Tab speichern und beim Schließen, Schlafen, Ersetzen und Privatmoduswechsel entfernen.
+- [ ] Worker-Anfragen benötigen weiterhin einen zentralen profilweiten Interceptor.
+- [ ] Windows-Cross-Build und Live-Tests noch offen; keine Actions gestartet.
