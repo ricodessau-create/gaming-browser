@@ -23,12 +23,31 @@ use webview2_com::{
         COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
         COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
         ICoreWebView2Controller,
+        ICoreWebView2Environment,
         ICoreWebView2Profile4,
         ICoreWebView2_13,
     },
     SetPermissionStateCompletedHandler,
 };
 use windows::core::{HSTRING, Interface};
+use windows::Win32::System::Com::IStream;
+
+/// Erstellt eine leere HTTP-403-Antwort für einen durch Shields blockierten Request.
+/// Die Funktion baut nur die Antwort; das Setzen auf EventArgs und die Event-Registrierung
+/// erfolgen durch den späteren, pro-WebView gehaltenen Interceptor.
+pub fn blocked_response(
+    environment: &ICoreWebView2Environment,
+) -> Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceResponse, String> {
+    let reason = HSTRING::from("Forbidden");
+    let headers = HSTRING::from("Content-Length: 0\\r\\nCache-Control: no-store");
+
+    // WebView2 dokumentiert NULL als gültigen Response-Body für leere Antworten.
+    unsafe {
+        environment
+            .CreateWebResourceResponse(None::<&IStream>, 403, &reason, &headers)
+            .map_err(|error| error.to_string())
+    }
+}
 
 /// Von Andromeda kontrollierte WebView2-Berechtigungsarten.
 #[derive(Debug, Clone, Copy)]
