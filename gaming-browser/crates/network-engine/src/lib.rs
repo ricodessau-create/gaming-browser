@@ -246,6 +246,27 @@ pub struct NativeShieldRules {
     pub strict_third_party: bool,
 }
 
+impl NativeShieldRules {
+    /// Prüft die Host-Blockliste für eine konkrete Unterressource.
+    /// Die Third-Party-Regel bleibt absichtlich separat, da sie einen verlässlichen
+    /// Initiator-Origin benötigt und nicht aus der Top-Level-URL geraten werden darf.
+    pub fn blocks_request(&self, request_url: &Url, resource: ResourceType) -> bool {
+        if !matches!(request_url.scheme(), "http" | "https")
+            || !self.blocked_resource_types.contains(&resource)
+        {
+            return false;
+        }
+
+        let Some(host) = request_url.host_str().map(str::to_ascii_lowercase) else {
+            return false;
+        };
+
+        self.blocked_hosts.iter().any(|blocked| {
+            host == *blocked || host.strip_suffix(blocked).is_some_and(|prefix| prefix.ends_with('.'))
+        })
+    }
+}
+
 /// Standard-Filter: bekannte Werbe- und Tracking-Dienste.
 const BUILT_IN_BLOCKLIST: &[&str] = &[
     "doubleclick.net",
@@ -541,6 +562,33 @@ pub fn registrable_domain(host: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_rules_match_exact_hosts_subdomains_and_resource_types() {
+        let blocker = ContentBlocker::default();
+        let rules = blocker.native_rules(None).unwrap();
+
+        assert!(rules.blocks_request(
+            &url("https://ads.doubleclick.net/banner.js"),
+            ResourceType::Script
+        ));
+        assert!(rules.blocks_request(
+            &url("https://doubleclick.net/pixel"),
+            ResourceType::Image
+        ));
+        assert!(!rules.blocks_request(
+            &url("https://notdoubleclick.net/pixel"),
+            ResourceType::Image
+        ));
+        assert!(!rules.blocks_request(
+            &url("https://doubleclick.net/"),
+            ResourceType::Document
+        ));
+        assert!(!rules.blocks_request(
+            &url("file:///doubleclick.net/pixel"),
+            ResourceType::Image
+        ));
+    }
+
     #[test]
     fn native_rules_are_typed_sorted_and_respect_site_policy() {
         let mut blocker = ContentBlocker::default();
