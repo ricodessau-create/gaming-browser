@@ -573,3 +573,18 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Kein CI-Lauf gestartet.
 
 **Commits:** `67bbb41` (Regelmodell), `eb89c5d` (Adapter-Abhängigkeit), `351d40f` (Export).
+
+
+## Schritt 56 – Native Host-Regeln zentral auswertbar gemacht (22.12.2026)
+
+- [x] `NativeShieldRules::blocks_request` ergänzt: prüft HTTP(S), Ressourcentyp und exakte Host-/Subdomain-Grenzen.
+- [x] Verhindert falsche Teilstring-Treffer wie `notdoubleclick.net` für `doubleclick.net`.
+- [x] Top-Level-Dokumente und Nicht-HTTP(S)-URLs werden nicht von der Unterressourcen-Blockliste erfasst.
+- [x] Third-Party-Prüfung bleibt bewusst separat und verlangt weiterhin den echten Initiator-Origin.
+- [x] Unit-Tests für exakten Host, Subdomain, falsche Suffix-Treffer, Dokumente und `file:`-URLs ergänzt.
+- [ ] Tests wurden noch nicht ausgeführt; Windows-Build und Laufzeittests bleiben offen.
+- [ ] WebView2-Event-Handler, ResourceContext-Mapping und Handler-Lebensdauer implementieren.
+- [ ] Strict bleibt bis zur belastbaren Frame-Origin-Zuordnung zurückgehalten.
+- [ ] Kein CI-Lauf gestartet.
+
+**Commits:** `793ee99` (Matcher und Tests), `b13e648` (String-Vergleich präzisiert).
