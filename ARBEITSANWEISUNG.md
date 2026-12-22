@@ -487,3 +487,20 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Windows-Permission-Adapter um alle weiteren durch Andromeda künftig unterstützten PermissionKind-Werte erweitern; unbekannte Fähigkeiten bleiben gesperrt.
 
 **Technische Grundlage:** WebView2 dokumentiert, dass `SetPermissionState(..., Default)` den gespeicherten Zustand im Profil löscht und das Standardverhalten wiederherstellt. Der Aufruf ist asynchron. Tauri entscheidet neue Anfragen weiterhin anhand der aktuellen Andromeda-Policy.
+
+
+## Schritt 51 – Windows-Shields: WebView2-Intercept-Architektur verifiziert (22.12.2026)
+
+- [x] WebView2-API AddWebResourceRequestedFilter und add_WebResourceRequested als nativen Ansatz bestätigt.
+- [x] Rust-Bindings in webview2-com 0.39.1 geprüft: ICoreWebView2WebResourceRequestedEventHandler, WebResourceRequestedEventHandler::create, ICoreWebView2WebResourceRequestedEventArgs::Request/ResourceContext/SetResponse und ICoreWebView2Environment::CreateWebResourceResponse sind verfügbar.
+- [x] Ein blockierter Request kann durch eine eigene WebResourceResponse ersetzt werden; die WebView wartet auf den Event-Handler, solange keine Deferral genommen wird.
+- [x] Die Filterregistrierung muss vor der Zielnavigation abgeschlossen sein. Filter und Event-Handler müssen über die gesamte Lebensdauer der Webview gehalten und beim Austausch/Schließen sauber behandelt werden.
+- [x] Bestehende Andromeda-Regeln sind WebKit-JSON: Domain-Regex-Filter plus ResourceType-Liste; Strikt ergänzt eine Drittanbieter-Regel.
+- [ ] Windows-Adapter implementieren: Regeln in eine plattformneutrale interne Struktur parsen, Requests nach Host und Ressourcentyp bewerten und geblockte Requests mit einer leeren/neutralen Response beantworten.
+- [ ] Ressourcentyp-Mapping zwischen WebView2 und Andromeda vollständig und konservativ definieren; unbekannte Typen dürfen nicht fälschlich als erlaubt gelten, wenn eine Regel sie erfassen soll.
+- [ ] Strikt-Modus gesondert behandeln: die vorhandenen WebKit-Regeln verwenden load-type: third-party; WebView2-Request-Events liefern nicht automatisch dieselbe WebKit-Semantik. Strikt darf erst als installiert gelten, wenn eine belastbare First-Party-/Frame-Zuordnung implementiert und getestet ist. Andernfalls muss der Adapter im Strikt-Modus fail-closed melden.
+- [ ] Registrierung, Handler-Lebensdauer, Filteraustausch, Hauptframe-/Iframe-Anfragen, Redirects und Block-Response unter Windows testen.
+- [ ] Erst nach erfolgreichem Windows-Build den Adapter in install_shields verdrahten; bis dahin bleibt der vorhandene fail-closed-Fallback aktiv.
+- [ ] Keine GitHub-Actions-Ausführung in diesem Schritt; Actions-Minuten werden geschont.
+
+**Technische Grundlage:** Microsoft WebView2 API-Dokumentation zu WebResourceRequested, AddWebResourceRequestedFilter und Response-Overrides; Rust-Bindings webview2-com 0.39.1. Die Recherche bestätigt die Interception-API, nicht bereits eine fertige oder getestete Andromeda-Implementierung.
