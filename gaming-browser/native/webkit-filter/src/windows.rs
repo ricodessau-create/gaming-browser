@@ -83,17 +83,22 @@ pub fn register_shields(
             return Ok(());
         };
 
-        let request = unsafe { args.Request()? };
-        let mut request_uri = PWSTR::null();
-        unsafe { request.Uri(&mut request_uri)?; }
-        let request_url = take_pwstr(request_uri);
-        let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT(0);
-        unsafe { args.ResourceContext(&mut context)?; }
+        // Jeder Fehler beim Auslesen der Request-Metadaten wird wie ein Policyfehler
+        // behandelt. Ein schlichtes Weiterlaufen würde den Request unkontrolliert freigeben.
+        let decision = (|| -> windows::core::Result<bool> {
+            let request = unsafe { args.Request()? };
+            let mut request_uri = PWSTR::null();
+            unsafe { request.Uri(&mut request_uri)?; }
+            let request_url = take_pwstr(request_uri);
+            let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT(0);
+            unsafe { args.ResourceContext(&mut context)?; }
+            Ok(should_block_request(&rules, &request_url, context).unwrap_or(true))
+        })();
 
-        let blocked = match should_block_request(&rules, &request_url, context) {
+        let blocked = match decision {
             Ok(blocked) => blocked,
-            Err(reason) => {
-                eprintln!("Shields-Policyfehler; Request wird vorsorglich blockiert: {reason}");
+            Err(error) => {
+                eprintln!("Shields: Request-Metadaten nicht lesbar; blockiere vorsorglich: {error}");
                 true
             }
         };
