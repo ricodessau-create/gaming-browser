@@ -624,3 +624,14 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [x] Regressionstest für Groß-/Kleinschreibung, abschließenden Punkt und falschen Suffix ergänzt.
 - [ ] Workspace-Tests/Clippy und Windows-Cross-Build ausführen; in diesem Schritt nicht gestartet.
 - [ ] Der eigentliche WebView2-Eventhandler, die 403-Response und das pro-Webview-Lifecycle bleiben offen.
+
+
+## Schritt 60 – Windows-Shields: Strict darf nicht stillschweigend zu Standard werden
+
+- [x] `should_block_request` liefert jetzt ein explizites Ergebnis statt nur `bool`.
+- [x] Sobald `strict_third_party` aktiv ist, weist der Windows-Adapter die Policy als nicht unterstützt zurück.
+- [x] Dadurch kann eine spätere Integration den Filter nicht versehentlich als erfolgreich installiert melden, obwohl die Initiator-Origin-Prüfung fehlt.
+- [x] Regressionstest ergänzt, der genau diese stille Herabstufung verhindert.
+- [ ] Aufrufer muss den Fehler beim Installieren fail-closed behandeln; Desktop-Integration fehlt weiterhin.
+- [ ] Eventhandler, 403-Antwort, Registrierungs-Lifecycle und Windows-Laufzeittests bleiben offen.
+- [ ] Keine Actions gestartet.
