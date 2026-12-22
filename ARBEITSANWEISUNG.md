@@ -554,3 +554,22 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Windows-Build und Laufzeittests bleiben offen; kein CI-Lauf gestartet.
 
 **Verifizierte Bindings:** docs.rs `webview2-com 0.39.1` – `ICoreWebView2_22`, `WebResourceRequestedEventHandler`, `ICoreWebView2WebResourceRequestedEventArgs` und `ICoreWebView2Environment`.
+
+
+## Schritt 55 – Plattformneutrales Shields-Regelmodell angelegt (22.12.2026)
+
+- [x] In `crates/network-engine` den serialisierbaren Typ `NativeShieldRules` ergänzt:
+  - sortierte Block-Hostliste,
+  - explizite Ressourcentypen (ohne Top-Level-Dokumente),
+  - separates Kennzeichen für Strict-Drittanbieterregeln.
+- [x] `ContentBlocker::native_rules(first_party_host)` ergänzt; berücksichtigt Shields-Level und Website-Ausnahmen.
+- [x] Unit-Test für Sortierung, Ressourcentypen, Strict-Flag, Website-Ausnahme und Shields-Off ergänzt.
+- [x] `native/webkit-filter` an `network-engine` angebunden und `NativeShieldRules` für native Adapter exportiert.
+- [x] Bestehende WebKit-JSON-Regeln unverändert gelassen; Linux-Verhalten wird durch diese Änderung nicht umgestellt.
+- [ ] Windows-Adapter: typisierte Regeln auf WebView2-ResourceContext abbilden und Subdomain-Matching sicher implementieren.
+- [ ] Event-Handler/Token-Lebensdauer pro Webview lösen; vor Navigation registrieren.
+- [ ] Windows-Cross-Compile und Tests ausführen; noch nicht erfolgt.
+- [ ] Strict bleibt deaktiviert, bis die tatsächliche initiierende Frame-Origin verfügbar ist.
+- [ ] Kein CI-Lauf gestartet.
+
+**Commits:** `67bbb41` (Regelmodell), `eb89c5d` (Adapter-Abhängigkeit), `351d40f` (Export).
