@@ -12,7 +12,8 @@ use ipc_contract::{
 use library::Library;
 use licensing::{Edition, Feature};
 use network_engine::{
-    BlockReason, ContentBlocker, NavTarget, PrivacyPolicy, PrivacySettings, ResourceType,
+    BlockReason, ContentBlocker, NativeShieldRules, NavTarget, PrivacyPolicy, PrivacySettings,
+    ResourceType,
     SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict, resolve_input,
     strip_tracking_params, upgrade_to_https,
 };
@@ -156,6 +157,15 @@ impl Host {
     /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen einer Seite.
     pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
         self.blocker.webkit_rules(first_party_host)
+    }
+
+    /// Plattformneutrale Shields-Regeln für native Request-Interceptor (z. B. WebView2).
+    /// Die Website-Ausnahme und das globale Shields-Level werden identisch zu WebKit ausgewertet.
+    pub fn native_shield_rules(
+        &self,
+        first_party_host: Option<&str>,
+    ) -> Option<NativeShieldRules> {
+        self.blocker.native_rules(first_party_host)
     }
 
     /// Alle Lesezeichen als Netscape-HTML.
