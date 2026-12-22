@@ -533,3 +533,24 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Kein CI-Lauf gestartet.
 
 **Rust-API-Referenzen:** docs.rs `webview2-com 0.39.1`, `ICoreWebView2_22` und `ICoreWebView2WebResourceRequestedEventArgs2`.
+
+
+## Schritt 54 – Windows-Interceptor: Grenzen der Request-Metadaten verifiziert (22.12.2026)
+
+- [x] Rust-Signaturen in `webview2-com 0.39.1` geprüft:
+  - `ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds` ist vorhanden und `unsafe`.
+  - `WebResourceRequestedEventHandler::create` erzeugt den COM-Event-Handler.
+  - `ICoreWebView2WebResourceRequestedEventArgs::Request`, `ResourceContext` und `SetResponse` sind vorhanden.
+  - `ICoreWebView2WebResourceRequestedEventArgs2::RequestedSourceKind` liefert die Request-Quellen-Kategorie.
+  - `ICoreWebView2Environment::CreateWebResourceResponse` kann eine eigene Antwort erzeugen.
+- [x] Wichtige Einschränkung bestätigt: Die WebResourceRequested-Event-Args liefern in diesen Interfaces keinen direkten Initiator-/Frame-Origin-String. `RequestedSourceKind` unterscheidet Quellen, ersetzt aber keine Origin-Zuordnung.
+- [x] Damit ist die Architekturentscheidung präzisiert:
+  - Standard-Blocklisten können anhand der Ziel-URL und des ResourceContext unabhängig von einer Third-Party-Erkennung umgesetzt werden.
+  - Strict benötigt zusätzlich eine zuverlässige Zuordnung des initiierenden Frames. Die Top-Level-URL allein ist dafür nicht ausreichend.
+- [ ] Für Standard zunächst einen plattformneutralen, typisierten Regel-Datentransfer aus `network-engine` definieren (Block-Hosts plus erlaubte ResourceTypes); keine fragile Interpretation der WebKit-RegEx-JSON-Regeln.
+- [ ] Windows-Handler mit Request-Source-Kinds für Document, Iframe und Worker registrieren; Registrierung muss vor Navigation erfolgen und das Event-Token/Handler-Lifecycle muss an die jeweilige Webview gebunden sein.
+- [ ] Blockantwort über `CreateWebResourceResponse`/ `SetResponse` umsetzen und Fehlerpfade fail-closed behandeln.
+- [ ] Strict separat zurückhalten, bis Frame-Origin-Zuordnung und Tests belastbar sind.
+- [ ] Windows-Build und Laufzeittests bleiben offen; kein CI-Lauf gestartet.
+
+**Verifizierte Bindings:** docs.rs `webview2-com 0.39.1` – `ICoreWebView2_22`, `WebResourceRequestedEventHandler`, `ICoreWebView2WebResourceRequestedEventArgs` und `ICoreWebView2Environment`.
