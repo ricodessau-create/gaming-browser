@@ -635,3 +635,14 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [ ] Aufrufer muss den Fehler beim Installieren fail-closed behandeln; Desktop-Integration fehlt weiterhin.
 - [ ] Eventhandler, 403-Antwort, Registrierungs-Lifecycle und Windows-Laufzeittests bleiben offen.
 - [ ] Keine Actions gestartet.
+
+
+## Schritt 61 – Windows-Shields: leere 403-Antwort vorbereitet
+
+- [x] WebView2-Antworterzeugung als isolierte Adapterfunktion ergänzt.
+- [x] Geblockte Requests können eine HTTP-403-Antwort mit Statusgrund `Forbidden`, leerem Body und `Cache-Control: no-store` erhalten.
+- [x] API-Signatur und NULL-Body-Verhalten gegen die Rust-Bindings sowie Microsoft-Dokumentation geprüft.
+- [x] Windows-COM-Stream-Feature für den typisierten NULL-Body ergänzt.
+- [ ] Antwortfunktion ist noch nicht mit `SetResponse` in einem registrierten Eventhandler verbunden.
+- [ ] Request-Eventhandler, Request-Source-Filter, Event-Token-Lifecycle und Desktop-Anbindung bleiben offen.
+- [ ] Windows-Cross-Build und Laufzeittests noch nicht ausgeführt; keine Actions gestartet.
