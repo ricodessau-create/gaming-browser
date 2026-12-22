@@ -11,6 +11,7 @@ use webview2_com::{
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     },
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
@@ -106,15 +107,21 @@ pub fn revoke_disabled_permissions(
 /// Übersetzt WebView2s ResourceContext in den plattformneutralen Ressourcentyp.
 /// Dokumente bleiben grundsätzlich erlaubt: WebView2 unterscheidet hier nicht
 /// zuverlässig zwischen Top-Level-Navigation und iframe-Dokument.
-fn resource_type(context: i32) -> ResourceType {
-    match context {
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => ResourceType::Document,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => ResourceType::Script,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => ResourceType::Image,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => ResourceType::Stylesheet,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST
-        | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => ResourceType::Xhr,
-        _ => ResourceType::Other,
+fn resource_type(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> ResourceType {
+    if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
+        ResourceType::Document
+    } else if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT {
+        ResourceType::Script
+    } else if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE {
+        ResourceType::Image
+    } else if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET {
+        ResourceType::Stylesheet
+    } else if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST
+        || context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH
+    {
+        ResourceType::Xhr
+    } else {
+        ResourceType::Other
     }
 }
 
@@ -124,7 +131,7 @@ fn resource_type(context: i32) -> ResourceType {
 pub fn should_block_request(
     rules: &NativeShieldRules,
     request_url: &str,
-    context: i32,
+    context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
 ) -> bool {
     let Ok(url) = Url::parse(request_url) else {
         return false;
