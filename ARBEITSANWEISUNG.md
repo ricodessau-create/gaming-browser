@@ -614,3 +614,13 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - Damit werden globales Shields-Level und Website-Ausnahmen zentral ausgewertet; Windows muss keine zweite oder abweichende Regelquelle pflegen.
 - Der Getter ist nur die Host-Schnittstelle. Der Windows-WebView2-Eventhandler ist weiterhin **nicht registriert**; es wird noch keine Windows-Anfrage abgefangen.
 - Nächster Schritt: WebView2-Registrierung mit RequestSourceKinds, leerer 403-Antwort und klarer Lebensdauer pro Webview im isolierten Adapter; anschließend Desktop-Anbindung vor erster Navigation. Strikt bleibt aus, solange der Initiator-Origin nicht zuverlässig verfügbar ist.
+
+
+## Schritt 59 – Native Shields: DNS-Normalisierung gegen triviale Host-Umgehung
+
+- [x] Native Host-Prüfung normalisiert den Request-Host und Blocklisten-Einträge auf Kleinschreibung.
+- [x] Abschließende DNS-Punkte werden vor dem Vergleich entfernt; `ads.example.` darf eine Regel für `ads.example` nicht umgehen.
+- [x] Subdomain-Grenzen bleiben erhalten; `notads.example` wird weiterhin nicht als `ads.example` behandelt.
+- [x] Regressionstest für Groß-/Kleinschreibung, abschließenden Punkt und falschen Suffix ergänzt.
+- [ ] Workspace-Tests/Clippy und Windows-Cross-Build ausführen; in diesem Schritt nicht gestartet.
+- [ ] Der eigentliche WebView2-Eventhandler, die 403-Response und das pro-Webview-Lifecycle bleiben offen.
