@@ -257,15 +257,23 @@ impl NativeShieldRules {
             return false;
         }
 
-        let Some(host) = request_url.host_str().map(str::to_ascii_lowercase) else {
+        // DNS-Hostnamen sind ohne Beachtung der Groß-/Kleinschreibung zu
+        // vergleichen. Ein abschließender Punkt bezeichnet denselben DNS-Namen
+        // und darf die Blockliste daher nicht umgehen.
+        let Some(host) = request_url
+            .host_str()
+            .map(|value| value.trim_end_matches('.').to_ascii_lowercase())
+        else {
             return false;
         };
 
         self.blocked_hosts.iter().any(|blocked| {
-            host.as_str() == blocked.as_str()
-                || host
-                    .strip_suffix(blocked.as_str())
-                    .is_some_and(|prefix| prefix.ends_with('.'))
+            let blocked = blocked.trim_end_matches('.').to_ascii_lowercase();
+            !blocked.is_empty()
+                && (host == blocked
+                    || host
+                        .strip_suffix(&blocked)
+                        .is_some_and(|prefix| prefix.ends_with('.')))
         })
     }
 }
@@ -589,6 +597,28 @@ mod tests {
         assert!(!rules.blocks_request(
             &url("file:///doubleclick.net/pixel"),
             ResourceType::Image
+        ));
+    }
+
+    #[test]
+    fn native_rules_cannot_be_bypassed_with_case_or_trailing_dns_dot() {
+        let rules = NativeShieldRules {
+            blocked_hosts: vec!["Ads.Example.".to_string()],
+            blocked_resource_types: vec![ResourceType::Script],
+            strict_third_party: false,
+        };
+
+        assert!(rules.blocks_request(
+            &url("https://ads.example/banner.js"),
+            ResourceType::Script
+        ));
+        assert!(rules.blocks_request(
+            &url("https://CDN.ADS.EXAMPLE./banner.js"),
+            ResourceType::Script
+        ));
+        assert!(!rules.blocks_request(
+            &url("https://notads.example/banner.js"),
+            ResourceType::Script
         ));
     }
 
