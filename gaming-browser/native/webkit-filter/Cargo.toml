@@ -8,6 +8,7 @@ description = "Andromeda – isolierte native WebKit- und WebView2-Adapter"
 
 [dependencies]
 network-engine.workspace = true
+url.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=3.1.0"
