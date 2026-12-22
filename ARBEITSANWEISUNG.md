@@ -519,3 +519,17 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 - [ ] Kein CI-Lauf gestartet; Actions-Minuten werden geschont.
 
 **Microsoft-Referenz:** WebView2 dokumentiert ausdrücklich, dass der ältere Filter nur Hauptframes und same-origin Iframes erfasst und für vollständige Iframe-Abdeckung die neue Request-Source-Kinds-API verwendet werden soll.
+
+
+## Schritt 53 – WebView2-Bindings für vollständige Request-Source-Abdeckung geprüft (22.12.2026)
+
+- [x] Verifiziert: `webview2-com 0.39.1` enthält `ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds` und die passende Remove-Methode.
+- [x] Verifiziert: `ICoreWebView2WebResourceRequestedEventArgs2::RequestedSourceKind` ist in den generierten Bindings vorhanden.
+- [x] Die Filtermethode ist in Rust als `unsafe` markiert; sämtliche Aufrufe bleiben deshalb ausschließlich im isolierten `native/webkit-filter`-Crate.
+- [x] Damit ist die API-Abdeckung im bestehenden Pin grundsätzlich vorhanden; ein Versionsupgrade ist für diesen API-Aufruf zunächst nicht erforderlich.
+- [ ] Vor Implementierung die konkreten Source-Kind-Bitflags und die Mindestanforderung an die installierte WebView2-Runtime prüfen; Interface-Cast-Fehler müssen sauber als „Filter nicht installiert“ zurückkommen.
+- [ ] Noch offen bleibt die sichere Zuordnung eines Requests zu seinem tatsächlichen initiierenden Frame. `RequestedSourceKind` klassifiziert die Quelle, liefert aber allein keine First-Party-Origin des Frames. Strict darf daher nicht auf Basis der Top-Level-Origin als vermeintlich korrekt implementiert werden.
+- [ ] Standard-Filter zuerst unabhängig von Strict implementieren und testen; Strict erst nach belastbarer Frame-Origin-Lösung aktivieren.
+- [ ] Kein CI-Lauf gestartet.
+
+**Rust-API-Referenzen:** docs.rs `webview2-com 0.39.1`, `ICoreWebView2_22` und `ICoreWebView2WebResourceRequestedEventArgs2`.
