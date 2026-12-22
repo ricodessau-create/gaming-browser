@@ -232,6 +232,20 @@ pub enum Verdict {
     Block(BlockReason),
 }
 
+/// Plattformneutrale Shields-Regeln für native Request-Interceptor.
+/// Enthält absichtlich keine WebKit-RegEx- oder JSON-spezifischen Strukturen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeShieldRules {
+    /// Blockierte Hosts; Subdomains werden vom Adapter ebenfalls erfasst.
+    pub blocked_hosts: Vec<String>,
+    /// Ressourcentypen, auf die die Host-Blockliste angewendet wird.
+    pub blocked_resource_types: Vec<ResourceType>,
+    /// Drittanbieter-Skripte/-Frames zusätzlich blockieren.
+    /// Nur aktivieren, wenn die Plattform den tatsächlichen Frame-Origin kennt.
+    pub strict_third_party: bool,
+}
+
 /// Standard-Filter: bekannte Werbe- und Tracking-Dienste.
 const BUILT_IN_BLOCKLIST: &[&str] = &[
     "doubleclick.net",
@@ -379,6 +393,35 @@ impl ContentBlocker {
         verdict
     }
 
+    /// Erzeugt ein plattformneutrales Regelpaket für native Request-Interceptor.
+    /// `None`, wenn Shields aus oder für diese Seite ausgeschaltet sind.
+    pub fn native_rules(&self, first_party_host: Option<&str>) -> Option<NativeShieldRules> {
+        if self.level == ShieldsLevel::Off {
+            return None;
+        }
+        if let Some(host) = first_party_host {
+            if !self.is_site_enabled(host) {
+                return None;
+            }
+        }
+
+        let mut blocked_hosts: Vec<String> = self.blocked_hosts.iter().cloned().collect();
+        blocked_hosts.sort();
+
+        Some(NativeShieldRules {
+            blocked_hosts,
+            blocked_resource_types: vec![
+                ResourceType::Script,
+                ResourceType::Image,
+                ResourceType::Stylesheet,
+                ResourceType::Subdocument,
+                ResourceType::Xhr,
+                ResourceType::Other,
+            ],
+            strict_third_party: self.level == ShieldsLevel::Strict,
+        })
+    }
+
     /// Regeln im Format der WebKit-Content-Blocker (`WebKitUserContentFilter`) für Unterressourcen
     /// einer Seite von `first_party_host`. `None`, wenn nichts blockiert werden soll
     /// (Shields aus oder für diese Seite ausgeschaltet).
@@ -498,6 +541,27 @@ pub fn registrable_domain(host: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_rules_are_typed_sorted_and_respect_site_policy() {
+        let mut blocker = ContentBlocker::default();
+        let rules = blocker.native_rules(Some("poki.com")).unwrap();
+        assert!(rules.blocked_hosts.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(rules.blocked_hosts.contains(&"doubleclick.net".to_string()));
+        assert!(rules.blocked_resource_types.contains(&ResourceType::Script));
+        assert!(!rules.blocked_resource_types.contains(&ResourceType::Document));
+        assert!(!rules.strict_third_party);
+
+        blocker.set_level(ShieldsLevel::Strict);
+        assert!(blocker.native_rules(Some("poki.com")).unwrap().strict_third_party);
+
+        blocker.set_site_enabled("poki.com", false);
+        assert!(blocker.native_rules(Some("poki.com")).is_none());
+        assert!(blocker.native_rules(Some("other.org")).is_some());
+
+        blocker.set_level(ShieldsLevel::Off);
+        assert!(blocker.native_rules(Some("other.org")).is_none());
+    }
+
     #[test]
     fn webkit_rules_follow_level_and_site_toggle() {
         let mut blocker = ContentBlocker::default();
