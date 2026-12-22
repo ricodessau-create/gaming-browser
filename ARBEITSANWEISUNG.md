@@ -678,3 +678,12 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [ ] Event-Token pro Tab speichern und beim Schließen, Schlafen, Ersetzen und Privatmoduswechsel entfernen.
 - [ ] Worker-Anfragen benötigen weiterhin einen zentralen profilweiten Interceptor.
 - [ ] Windows-Cross-Build und Live-Tests noch offen; keine Actions gestartet.
+
+## Schritt 64 – Windows-Shields: Fehler beim Lesen der Request-Metadaten (22.12.2026)
+
+- [x] Fehler von Request(), Uri() und ResourceContext() führen nicht mehr zum stillen Verlassen des Eventhandlers.
+- [x] Der Interceptor wertet nicht lesbare Metadaten vorsorglich als blockierungswürdig und versucht eine leere 403-Antwort zu setzen.
+- [x] Änderung auf dem Arbeitsbranch gespeichert.
+- [ ] Fehler beim Cast auf ICoreWebView2_2 bzw. beim Erzeugen/Setzen der Response können weiterhin nicht garantiert abgefangen werden; diese Plattformfehler brauchen eigene Laufzeitbehandlung.
+- [ ] Adapter in native/desktop integrieren und vor Navigation registrieren.
+- [ ] Event-Token-Lifecycle, profilweite Worker-Behandlung sowie Windows-Build und Live-Tests offen.
