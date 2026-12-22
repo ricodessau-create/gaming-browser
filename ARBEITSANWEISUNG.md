@@ -646,3 +646,15 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [ ] Antwortfunktion ist noch nicht mit `SetResponse` in einem registrierten Eventhandler verbunden.
 - [ ] Request-Eventhandler, Request-Source-Filter, Event-Token-Lifecycle und Desktop-Anbindung bleiben offen.
 - [ ] Windows-Cross-Build und Laufzeittests noch nicht ausgeführt; keine Actions gestartet.
+
+
+## Schritt 62 – WebView2-Request-Interceptor als Adapter registrierbar
+
+- [x] Direkte `url`-Workspace-Abhängigkeit für den Windows-Adapter ergänzt.
+- [x] Registrierung über `ICoreWebView2_22` mit URI-Wildcard `*`, allen Resource-Contexts und allen Request-Source-Kinds ergänzt.
+- [x] WebResourceRequested-Callback prüft die gemeinsame Shields-Policy und setzt bei Treffern die leere 403-Antwort.
+- [x] Event-Token wird zurückgegeben; explizite Abmeldefunktion entfernt Event und Filter.
+- [x] Strict wird vor Registrierung abgelehnt, statt unvollständig ausgeführt zu werden.
+- [ ] Desktop muss Registrierung vor erster Navigation aufrufen und Token pro Tab speichern.
+- [ ] Token beim Tab-Schließen, Ersetzen und Schlafen zuverlässig abmelden.
+- [ ] Windows-Cross-Build und Live-Tests noch offen; keine Actions gestartet.
