@@ -12,6 +12,11 @@ use webview2_com::{
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+        COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        ICoreWebView2,
+        ICoreWebView2_2,
+        ICoreWebView2_22,
     },
     Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
@@ -27,9 +32,9 @@ use webview2_com::{
         ICoreWebView2Profile4,
         ICoreWebView2_13,
     },
-    SetPermissionStateCompletedHandler,
+    SetPermissionStateCompletedHandler, WebResourceRequestedEventHandler, take_pwstr,
 };
-use windows::core::{HSTRING, Interface};
+use windows::core::{HSTRING, Interface, PWSTR};
 use windows::Win32::System::Com::IStream;
 
 /// Erstellt eine leere HTTP-403-Antwort für einen durch Shields blockierten Request.
@@ -37,7 +42,7 @@ use windows::Win32::System::Com::IStream;
 /// erfolgen durch den späteren, pro-WebView gehaltenen Interceptor.
 pub fn blocked_response(
     environment: &ICoreWebView2Environment,
-) -> Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceResponse, String> {
+) -> windows::core::Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceResponse> {
     let reason = HSTRING::from("Forbidden");
     let headers = HSTRING::from("Content-Length: 0\r\nCache-Control: no-store");
 
@@ -45,8 +50,82 @@ pub fn blocked_response(
     unsafe {
         environment
             .CreateWebResourceResponse(None::<&IStream>, 403, &reason, &headers)
-            .map_err(|error| error.to_string())
     }
+}
+
+/// Registriert den nativen WebResourceRequested-Interceptor vor der ersten Navigation.
+/// Der COM-Event-Sink wird von WebView2 gehalten; zurückgegeben wird der Event-Token
+/// für die spätere explizite Abmeldung beim Schließen/Ersetzen der Webview.
+pub fn register_shields(
+    webview: &ICoreWebView2,
+    rules: NativeShieldRules,
+) -> Result<i64, String> {
+    if rules.strict_third_party {
+        return Err("WebView2 kann Strict ohne verlässlichen Initiator-Origin nicht sicher umsetzen".into());
+    }
+
+    let webview22: ICoreWebView2_22 = webview.cast().map_err(|error| error.to_string())?;
+    let filter = HSTRING::from("*");
+    unsafe {
+        webview22
+            .AddWebResourceRequestedFilterWithRequestSourceKinds(
+                &filter,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )
+            .map_err(|error| error.to_string())?;
+    }
+
+    let handler = WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
+        let (Some(sender), Some(args)) = (sender, args) else {
+            return Ok(());
+        };
+
+        let request = unsafe { args.Request()? };
+        let mut request_uri = PWSTR::null();
+        unsafe { request.Uri(&mut request_uri)?; }
+        let request_url = take_pwstr(request_uri);
+        let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT(0);
+        unsafe { args.ResourceContext(&mut context)?; }
+
+        if should_block_request(&rules, &request_url, context).unwrap_or(false) {
+            let webview2: ICoreWebView2_2 = sender.cast()?;
+            let environment = unsafe { webview2.Environment()? };
+            let response = blocked_response(&environment)?;
+            unsafe { args.SetResponse(&response)?; }
+        }
+        Ok(())
+    }));
+
+    let mut token = 0_i64;
+    let registration = unsafe { webview.add_WebResourceRequested(&handler, &mut token) };
+    if let Err(error) = registration {
+        unsafe {
+            let _ = webview22.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
+                &filter,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            );
+        }
+        return Err(error.to_string());
+    }
+    Ok(token)
+}
+
+/// Entfernt Eventhandler und den zugehörigen Wildcard-Filter einer Webview.
+pub fn unregister_shields(webview: &ICoreWebView2, token: i64) -> Result<(), String> {
+    let webview22: ICoreWebView2_22 = webview.cast().map_err(|error| error.to_string())?;
+    let filter = HSTRING::from("*");
+    let event_result = unsafe { webview.remove_WebResourceRequested(token) };
+    let filter_result = unsafe {
+        webview22.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
+            &filter,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        )
+    };
+    event_result.map_err(|error| error.to_string())?;
+    filter_result.map_err(|error| error.to_string())
 }
 
 /// Von Andromeda kontrollierte WebView2-Berechtigungsarten.
