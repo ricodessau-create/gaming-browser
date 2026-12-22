@@ -262,7 +262,10 @@ impl NativeShieldRules {
         };
 
         self.blocked_hosts.iter().any(|blocked| {
-            host == *blocked || host.strip_suffix(blocked).is_some_and(|prefix| prefix.ends_with('.'))
+            host.as_str() == blocked.as_str()
+                || host
+                    .strip_suffix(blocked.as_str())
+                    .is_some_and(|prefix| prefix.ends_with('.'))
         })
     }
 }
