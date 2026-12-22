@@ -248,9 +248,8 @@ pub fn should_block_request(
         );
     }
 
-    let Ok(url) = Url::parse(request_url) else {
-        return Ok(false);
-    };
+    let url = Url::parse(request_url)
+        .map_err(|_| "WebView2 hat eine ungültige Request-URL geliefert; Request wird nicht freigegeben")?;
     Ok(rules.blocks_request(&url, resource_type(context)))
 }
 
@@ -305,6 +304,16 @@ mod shields_tests {
             "file:///ads.example/banner.js",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
         ).unwrap());
+    }
+
+    #[test]
+    fn malformed_request_urls_are_rejected_fail_closed() {
+        let policy = rules();
+        assert!(should_block_request(
+            &policy,
+            "not a valid URL",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        ).is_err());
     }
 
     #[test]
