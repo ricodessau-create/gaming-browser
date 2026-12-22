@@ -658,3 +658,9 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [ ] Desktop muss Registrierung vor erster Navigation aufrufen und Token pro Tab speichern.
 - [ ] Token beim Tab-Schließen, Ersetzen und Schlafen zuverlässig abmelden.
 - [ ] Windows-Cross-Build und Live-Tests noch offen; keine Actions gestartet.
+
+
+### Nachtrag zu Schritt 62 – Fehlerverhalten
+
+- [x] Fehler der plattformneutralen Policy werden im Eventhandler nicht mehr als Freigabe behandelt; im Zweifel wird der Request blockiert.
+- [ ] WebView2-Request-Source-Kinds für Service-/Shared-Worker müssen wegen Profil-weitem Eventverhalten separat zentralisiert werden; die jetzige per-Webview-Registrierung ist dafür noch nicht freigegeben.
