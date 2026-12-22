@@ -606,3 +606,11 @@ API-Referenzen: Tauri 2.13 PermissionKind, PermissionResponse und Webview::url; 
 Commits: e459c8f (Windows-Policy-Adapter), 4cb9b52 (öffentliche Prüffunktion), 89b03fa (korrekter WebView2-ResourceContext-Typ), f603ec6 (Windows-Policy-Tests).
 
 API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebView2_22 und WebResourceRequested.
+
+
+### Schritt 58 – Gemeinsame native Shields-Regeln bis zum Browser-Host durchgereicht
+
+- `Host::native_shield_rules(first_party_host)` stellt jetzt das plattformneutrale `NativeShieldRules`-Paket direkt aus demselben `ContentBlocker` bereit wie `Host::webkit_rules`.
+- Damit werden globales Shields-Level und Website-Ausnahmen zentral ausgewertet; Windows muss keine zweite oder abweichende Regelquelle pflegen.
+- Der Getter ist nur die Host-Schnittstelle. Der Windows-WebView2-Eventhandler ist weiterhin **nicht registriert**; es wird noch keine Windows-Anfrage abgefangen.
+- Nächster Schritt: WebView2-Registrierung mit RequestSourceKinds, leerer 403-Antwort und klarer Lebensdauer pro Webview im isolierten Adapter; anschließend Desktop-Anbindung vor erster Navigation. Strikt bleibt aus, solange der Initiator-Origin nicht zuverlässig verfügbar ist.
