@@ -132,11 +132,19 @@ pub fn should_block_request(
     rules: &NativeShieldRules,
     request_url: &str,
     context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
-) -> bool {
+) -> Result<bool, &'static str> {
+    // WebView2-Request-Events liefern keinen verlässlichen Initiator-Origin.
+    // Strict darf deshalb niemals stillschweigend wie Standard behandelt werden.
+    if rules.strict_third_party {
+        return Err(
+            "WebView2 kann den initiierenden Frame-Origin hier nicht zuverlässig bestimmen; Strict ist nicht installiert",
+        );
+    }
+
     let Ok(url) = Url::parse(request_url) else {
-        return false;
+        return Ok(false);
     };
-    rules.blocks_request(&url, resource_type(context))
+    Ok(rules.blocks_request(&url, resource_type(context)))
 }
 
 #[cfg(test)]
@@ -164,17 +172,17 @@ mod shields_tests {
             &policy,
             "https://ads.example/banner.js",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
-        ));
+        ).unwrap());
         assert!(should_block_request(
             &policy,
             "https://cdn.ads.example/pixel",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-        ));
+        ).unwrap());
         assert!(!should_block_request(
             &policy,
             "https://notads.example/pixel",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-        ));
+        ).unwrap());
     }
 
     #[test]
@@ -184,12 +192,24 @@ mod shields_tests {
             &policy,
             "https://ads.example/frame",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
-        ));
+        ).unwrap());
         assert!(!should_block_request(
             &policy,
             "file:///ads.example/banner.js",
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
-        ));
+        ).unwrap());
+    }
+
+    #[test]
+    fn strict_policy_is_rejected_instead_of_silently_downgraded() {
+        let mut policy = rules();
+        policy.strict_third_party = true;
+
+        assert!(should_block_request(
+            &policy,
+            "https://ads.example/banner.js",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        ).is_err());
     }
 
     #[test]
