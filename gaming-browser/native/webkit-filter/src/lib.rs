@@ -14,8 +14,9 @@ mod windows;
 pub use linux::apply;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    blocked_response, register_shields, unregister_shields,
-    Permission as WindowsPermission, revoke_disabled_permissions, should_block_request,
+    blocked_response, register_shields, register_shields_controller, unregister_shields,
+    unregister_shields_controller, Permission as WindowsPermission, revoke_disabled_permissions,
+    should_block_request,
 };
 
 /// Auf anderen Systemen noch nicht umgesetzt: ruft `done` sofort auf, es wird nichts blockiert.
