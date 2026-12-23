@@ -695,3 +695,12 @@ API-Referenzen: docs.rs webview2-com 0.39.1 sowie Microsoft Learn zu ICoreWebVie
 - [x] Vorhandene Funktionen `register_shields`/`unregister_shields` bleiben erhalten; die neuen Controller-Funktionen delegieren an dieselbe Implementierung.
 - [ ] Desktop-Aufrufer, Token-Lebenszyklus bei Tab-Schließen/Neuerzeugen und Filter-Updates integrieren.
 - [ ] Windows-Cross-Compile und Live-Test ausführen; in diesem Schritt nicht ausgeführt. Keine CI gestartet.
+
+## Schritt 66 – Gemeinsame Policy für den Windows-Interceptor anbinden (23.12.2026)
+
+- [x] Desktop-Code besitzt jetzt einen Windows-spezifischen Adapter, der `Host::native_shield_rules` für die aktuelle Tab-Origin aufruft.
+- [x] Globale Shields-Stufe und Website-Ausnahmen werden damit aus derselben Host-Policy abgeleitet wie die plattformneutrale Regeldefinition.
+- [x] Die Regeln werden nicht aus WebKit-JSON rekonstruiert; der WebView2-Interceptor erhält den vorgesehenen typisierten `NativeShieldRules)-Datentyp.
+- [ ] Registrierung über `with_webview` in den Lebenszyklus von `create_page`/ `sync_pages` integrieren.
+- [ ] Token bei Filterwechsel, Tab-Schließen, Privatmoduswechsel und Tab-Sleeping abmelden.
+- [ ] Windows-Build und Live-Tests; in diesem Schritt nicht ausgeführt. Keine CI gestartet.
