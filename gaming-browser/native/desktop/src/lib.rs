@@ -836,6 +836,19 @@ pub fn run() {
         .expect("Andromeda konnte nicht gestartet werden");
 }
 
+/// Plattformneutrale Regeln für den nativen Windows-WebView2-Interceptor.
+/// Verwendet dieselbe Host-Policy und dieselben Website-Ausnahmen wie der Linux-Filter.
+#[cfg(target_os = "windows")]
+fn windows_native_shield_rules(
+    app: &AppHandle,
+    tab_url: &str,
+) -> Option<network_engine::NativeShieldRules> {
+    let host_name = Url::parse(tab_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string));
+    lock(&app.state::<AppState>().host).native_shield_rules(host_name.as_deref())
+}
+
 /// Regeln für die Seite `tab_url` laut aktuellem Shields-Zustand des Hosts.
 fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<(String, String)> {
     let host_name = Url::parse(tab_url)
