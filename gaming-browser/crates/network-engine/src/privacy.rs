@@ -79,14 +79,18 @@ impl PrivacySettings {
             .filter(|(_, on)| *on)
             .map(|(name, _)| format!("\"{name}\":true"))
             .collect();
-        if active.is_empty() {
-            return String::new();
+        let mut script = String::new();
+        if !active.is_empty() {
+            script = format!(
+                "({})({{{}}});",
+                include_str!("page_guard.js"),
+                active.join(",")
+            );
         }
-        format!(
-            "({})({{{}}});",
-            include_str!("page_guard.js"),
-            active.join(",")
-        )
+        if self.ad_blocking_enabled {
+            script.push_str(&format!("({})();", include_str!("cosmetic.js")));
+        }
+        script
     }
 }
 
@@ -305,5 +309,13 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn cosmetic_hiding_follows_the_ad_blocking_toggle() {
+        let mut settings = PrivacySettings::default();
+        assert!(settings.page_script().contains("adsbygoogle"));
+        settings.ad_blocking_enabled = false;
+        assert!(!settings.page_script().contains("adsbygoogle"));
     }
 }
