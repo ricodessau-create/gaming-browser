@@ -143,6 +143,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Kein automatisches Ausfüllen, kein Mitlesen aus Seiten; Ausfüllen nur per Klick bei exakt gleicher Herkunft. Kein Master-Passwort.
 - Live geprüft (Linux, Dateischlüssel): speichern, ausfüllen, kein Klartext. Windows-Schlüsselbund und -Ausfüllen nicht ausgeführt.
 
+## Schritt 47 – Stummschalten und Tab-Schlaf unter Windows (26.12.2026)
+
+- Fehler: Unter Windows tat „Stumm“ nichts, und `page_plays_audio` meldete immer `true` – dadurch schlief nie ein Tab und der RAM-Limiter war wirkungslos.
+- `webkit_filter::{set_muted, is_playing_audio}` (`ICoreWebView2_8`); im Zweifel gilt ein Tab weiter als laut.
+- Nur für Windows übersetzt und per Clippy geprüft, **nicht unter Windows ausgeführt**. macOS: weiterhin ohne Stumm/Schlaf.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken, Drittanbieter-Cookies unter Windows.

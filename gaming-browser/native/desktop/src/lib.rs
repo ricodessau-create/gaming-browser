@@ -902,7 +902,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
     }
 }
 
-/// Schaltet den Ton einer Seiten-Webview stumm (nur Linux/WebKitGTK; sonst wirkungslos).
+/// Schaltet den Ton einer Seiten-Webview stumm (Linux und Windows; macOS noch wirkungslos).
 #[cfg(target_os = "linux")]
 fn set_page_muted(webview: &Webview, muted: bool) {
     use webkit2gtk::WebViewExt;
@@ -918,7 +918,16 @@ fn set_page_muted(webview: &Webview, muted: bool) {
     });
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn set_page_muted(webview: &Webview, muted: bool) {
+    let _ = webview.with_webview(move |platform| {
+        if let Err(error) = webkit_filter::set_muted(&platform.controller(), muted) {
+            eprintln!("Stummschalten fehlgeschlagen: {error}");
+        }
+    });
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn set_page_muted(_webview: &Webview, _muted: bool) {}
 
 /// Spielt die Seite gerade Ton ab? Im Zweifel `true`, damit nie ein laufender Tab einschläft.
@@ -939,7 +948,24 @@ fn page_plays_audio(webview: &Webview) -> bool {
         .unwrap_or(true)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn page_plays_audio(webview: &Webview) -> bool {
+    let (sender, receiver) = mpsc::channel();
+    if webview
+        .with_webview(move |platform| {
+            let playing = webkit_filter::is_playing_audio(&platform.controller());
+            let _ = sender.send(playing.unwrap_or(true));
+        })
+        .is_err()
+    {
+        return true;
+    }
+    receiver
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap_or(true)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn page_plays_audio(_webview: &Webview) -> bool {
     true
 }
