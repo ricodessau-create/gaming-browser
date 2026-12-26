@@ -580,7 +580,16 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
 
 /** Downloads dieser Sitzung (nur im Speicher). Dateien liegen im Download-Ordner des Systems. */
 export function DownloadsPanel({ state, send }: PanelProps) {
-  const labels = { inProgress: "Läuft …", done: "Fertig", failed: "Fehlgeschlagen" } as const;
+  const labels = {
+    inProgress: "Läuft …",
+    done: "Fertig",
+    failed: "Fehlgeschlagen",
+    cancelled: "Abgebrochen",
+  } as const;
+  const size = (bytes: number) =>
+    bytes < 1024 * 1024
+      ? `${Math.round(bytes / 1024)} KB`
+      : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
   const finished = state.downloads.some((item) => item.status !== "inProgress");
 
   return (
@@ -600,7 +609,22 @@ export function DownloadsPanel({ state, send }: PanelProps) {
           <li key={item.id}>
             <div className="library-link" title={item.url}>
               <span className="library-title">{item.fileName}</span>
-              <span className="library-url">{labels[item.status]} · {item.url}</span>
+              <span className="library-url">
+                {labels[item.status]}
+                {item.status === "inProgress" &&
+                  item.receivedBytes > 0 &&
+                  ` ${size(item.receivedBytes)}${item.totalBytes ? ` von ${size(item.totalBytes)}` : ""}`}
+                {" · "}
+                {item.url}
+              </span>
+              {item.status === "inProgress" && (
+                <progress
+                  className="download-progress"
+                  aria-label={`Fortschritt ${item.fileName}`}
+                  max={item.totalBytes ?? undefined}
+                  value={item.totalBytes ? item.receivedBytes : undefined}
+                />
+              )}
               {item.dangerous && (
                 <span className="download-warning">
                   <AlertTriangle size={12} /> Kann Code ausführen – nur öffnen, wenn du der Quelle vertraust.
@@ -619,8 +643,14 @@ export function DownloadsPanel({ state, send }: PanelProps) {
             )}
             <button
               className="library-remove"
-              aria-label="Aus Liste entfernen"
-              onClick={() => void send({ type: "removeDownload", payload: { id: item.id } })}
+              aria-label={item.status === "inProgress" ? "Abbrechen" : "Aus Liste entfernen"}
+              title={item.status === "inProgress" ? "Abbrechen" : "Aus Liste entfernen"}
+              onClick={() =>
+                void send({
+                  type: item.status === "inProgress" ? "cancelDownload" : "removeDownload",
+                  payload: { id: item.id },
+                })
+              }
             >
               <X size={14} />
             </button>
