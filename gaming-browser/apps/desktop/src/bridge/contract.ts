@@ -16,6 +16,7 @@ export type PrivacyPolicy = { global: PrivacySettings; sites: Record<string, Sit
 
 export type Command =
   | { type: "getState" }
+  | { type: "setRamLimit"; payload: { mb: number | null } }
   | { type: "createTab"; payload: { url?: string | null } }
   | { type: "closeTab"; payload: { tabId: string } }
   | { type: "activateTab"; payload: { tabId: string } }
@@ -84,6 +85,8 @@ export type StateDto = {
   activeHost: string | null;
   activeSiteShieldsEnabled: boolean | null;
   unavailablePrivacy: string[];
+  ramLimitMb: number | null;
+  memoryMb: number | null;
 };
 
 export type DownloadItem = {

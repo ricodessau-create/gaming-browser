@@ -111,6 +111,10 @@ pub enum Command {
         tab_id: String,
         muted: bool,
     },
+    /// Speicherlimit des Browsers in MB (`None` = aus).
+    SetRamLimit {
+        mb: Option<u64>,
+    },
     SetGameMode {
         enabled: bool,
     },
@@ -228,6 +232,10 @@ pub struct StateDto {
     pub active_site_shields_enabled: Option<bool>,
     /// Datenschutz-Schalter (camelCase-Namen), die auf dieser Plattform noch nichts bewirken.
     pub unavailable_privacy: Vec<String>,
+    /// Eingestelltes Speicherlimit in MB.
+    pub ram_limit_mb: Option<u64>,
+    /// Gemessener Speicherverbrauch des Browsers in MB (nur Desktop, sonst `None`).
+    pub memory_mb: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

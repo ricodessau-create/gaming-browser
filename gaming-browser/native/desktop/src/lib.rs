@@ -11,9 +11,12 @@
 //! Diese Datei gleicht nur die nativen Webviews mit seinem Zustand ab.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
+
+mod memory;
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
@@ -109,10 +112,15 @@ fn permission_response(kind: PermissionKind, profile: &PageProfile) -> Permissio
     }
 }
 
+/// Auch über dem Speicherlimit schläft ein gerade erst verlassener Tab nicht sofort ein.
+const RAM_GRACE: Duration = Duration::from_secs(15);
+
 /// Nach dieser Zeit ohne Nutzung schläft ein Hintergrund-Tab ein (Speicher frei).
 const SLEEP_AFTER: Duration = Duration::from_secs(10 * 60);
 
 struct AppState {
+    /// Zuletzt gemessener Speicherverbrauch in MB (0 = unbekannt).
+    memory_mb: AtomicU64,
     host: Mutex<Host>,
     pages: Mutex<Pages>,
     /// Sorgt dafür, dass immer nur ein Befehl samt Abgleich läuft.
@@ -199,6 +207,7 @@ fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
     for tab in &mut snapshot.tabs {
         tab.is_sleeping = pages.sleeping.contains(&tab.id);
     }
+    snapshot.memory_mb = Some(state.memory_mb.load(Ordering::Relaxed)).filter(|mb| *mb > 0);
 }
 
 /// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus dürfen dort nicht laufen
@@ -659,9 +668,15 @@ fn should_sleep(
 fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
     let state = app.state::<AppState>();
     let _serial = lock(&state.serial);
+    let memory = memory::used_mb();
+    state
+        .memory_mb
+        .store(memory.unwrap_or(0), Ordering::Relaxed);
+    let mut ram_limit = None;
     let (active, pinned, game_tabs): (Option<String>, HashSet<String>, HashSet<String>) =
         match lock(&state.host).handle(Command::GetState) {
             Response::State(snapshot) => {
+                ram_limit = snapshot.ram_limit_mb;
                 let pinned = snapshot
                     .tabs
                     .iter()
@@ -682,28 +697,56 @@ fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
             }
             _ => (None, HashSet::new(), HashSet::new()),
         };
+    // Debug-Builds: Limit zum Testen überschreiben.
+    if cfg!(debug_assertions)
+        && let Some(mb) = std::env::var("ANDROMEDA_RAM_MB")
+            .ok()
+            .and_then(|value| value.parse().ok())
+    {
+        ram_limit = Some(mb);
+    }
+    let over_limit = matches!((memory, ram_limit), (Some(used), Some(max)) if used > max);
     let candidates: Vec<String> = {
         let pages = lock(&state.pages);
-        pages
+        let mut idle_tabs: Vec<(&String, Duration)> = pages
             .loaded
             .keys()
-            .filter(|id| {
+            .filter(|id| !pages.sleeping.contains(*id))
+            .map(|id| {
                 let idle = pages
                     .last_active
-                    .get(*id)
+                    .get(id)
                     .map_or(Duration::ZERO, Instant::elapsed);
-                !pages.sleeping.contains(*id)
-                    && should_sleep(
-                        idle,
-                        limit,
-                        active.as_deref() == Some(id.as_str()),
-                        pinned.contains(*id),
-                        false,
-                        game_tabs.contains(*id),
-                    )
+                (id, idle)
             })
-            .cloned()
-            .collect()
+            .collect();
+        // Am längsten ungenutzte zuerst.
+        idle_tabs.sort_by_key(|(_, idle)| std::cmp::Reverse(*idle));
+        let allowed = |id: &str, idle, limit| {
+            should_sleep(
+                idle,
+                limit,
+                active.as_deref() == Some(id),
+                pinned.contains(id),
+                false,
+                game_tabs.contains(id),
+            )
+        };
+        let mut ids: Vec<String> = idle_tabs
+            .iter()
+            .filter(|(id, idle)| allowed(id, *idle, limit))
+            .map(|(id, _)| (*id).clone())
+            .collect();
+        // Über dem Speicherlimit: je Durchlauf ein weiterer Tab, dann wird neu gemessen.
+        if over_limit
+            && ids.is_empty()
+            && let Some((id, _)) = idle_tabs
+                .iter()
+                .find(|(id, idle)| allowed(id, *idle, RAM_GRACE))
+        {
+            ids.push((*id).clone());
+        }
+        ids
     };
     for id in candidates {
         let Some(webview) = app.get_webview(&page_label(&id)) else {
@@ -787,6 +830,7 @@ pub fn run() {
 
             app.manage(AppState {
                 pending_downloads: Mutex::new(HashMap::new()),
+                memory_mb: AtomicU64::new(0),
                 host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),
                 serial: Mutex::new(()),

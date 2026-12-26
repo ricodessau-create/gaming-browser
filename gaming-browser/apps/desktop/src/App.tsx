@@ -25,12 +25,12 @@ import {
   Zap
 } from "lucide-react";
 import { START_PAGE, type Suggestion, type TabDto } from "./bridge/contract";
-import { DownloadsPanel, GamePanel, LibraryPanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { DownloadsPanel, GamePanel, LibraryPanel, ResourcePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
 import { isTauri, sendCommand } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
-type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads";
+type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads" | "resources";
 
 function isWebUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://");
@@ -417,7 +417,7 @@ export default function App() {
                 <Activity size={17} />
                 <span>Leistungssteuerung</span>
               </button>
-              <button className="sidebar-item" disabled title="Folgt">
+              <button className="sidebar-item" onClick={() => togglePanel("resources")}>
                 <Gauge size={17} />
                 <span>Ressourcenmonitor</span>
               </button>
@@ -481,6 +481,7 @@ export default function App() {
             <div className="panel-overlay">
               {panel === "shields" && <ShieldsPanel state={state} send={send} />}
               {panel === "game" && <GamePanel state={state} send={send} />}
+              {panel === "resources" && <ResourcePanel state={state} send={send} />}
               {panel === "settings" && <SettingsPanel state={state} send={send} />}
               {panel === "downloads" && <DownloadsPanel state={state} send={send} />}
               {(panel === "history" || panel === "bookmarks") && (
