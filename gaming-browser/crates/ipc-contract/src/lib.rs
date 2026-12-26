@@ -164,6 +164,8 @@ pub enum DownloadStatusDto {
     Done,
     Failed,
     Cancelled,
+    /// Als zweiter automatischer Download kurz nach einem anderen abgewiesen.
+    Blocked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

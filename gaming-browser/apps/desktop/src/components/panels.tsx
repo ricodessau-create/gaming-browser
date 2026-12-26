@@ -191,10 +191,10 @@ const PRIVACY_CONTROLS: Array<{ key: keyof PrivacySettings; label: string; detai
   { key: "microphoneEnabled", label: "Mikrofon", detail: "Mikrofon-Zugriff durch Websites." },
   { key: "locationEnabled", label: "Standort", detail: "Standortfreigabe durch Websites." },
   { key: "notificationsEnabled", label: "Benachrichtigungen", detail: "Website-Benachrichtigungen erlauben." },
-  { key: "automaticDownloadsEnabled", label: "Automatische Downloads", detail: "Downloads ohne direkte Nutzeraktion." },
+  { key: "automaticDownloadsEnabled", label: "Automatische Downloads", detail: "Mehrere Downloads kurz hintereinander zulassen." },
   { key: "adBlockingEnabled", label: "Werbeblocker", detail: "Werbenetzwerke und Anzeigen blockieren." },
   { key: "trackerBlockingEnabled", label: "Tracker-Schutz", detail: "Bekannte Tracking-Dienste blockieren." },
-  { key: "youtubeFilteringEnabled", label: "YouTube-Filter", detail: "Gezielte Filter; keine Garantie gegen jede Werbung." }
+  { key: "youtubeFilteringEnabled", label: "YouTube-Filter", detail: "Überspringt Videowerbung; keine Garantie gegen jede Werbung." }
 ];
 
 export function SettingsPanel({ state, send }: PanelProps) {
@@ -589,6 +589,7 @@ export function DownloadsPanel({ state, send }: PanelProps) {
     done: "Fertig",
     failed: "Fehlgeschlagen",
     cancelled: "Abgebrochen",
+    blocked: "Blockiert (mehrere Downloads auf einmal)",
   } as const;
   const size = (bytes: number) =>
     bytes < 1024 * 1024

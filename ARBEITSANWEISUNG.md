@@ -122,6 +122,11 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Zusätzlich zur Prüfung aus Schritt 38: `npm run build`, dann `cargo build --release -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu -p andromeda-desktop --features tauri/custom-protocol` (gleiche Umgebungsvariablen). `andromeda.exe` + `WebView2Loader.dll` als ZIP an Rico gegeben.
 - Diese Fassung wurde nie unter Windows gestartet. Warten auf Ricos Testergebnis.
 
+## Schritt 44 – Letzte graue Schalter (26.12.2026)
+
+- „Automatische Downloads“: aus = zweiter Download desselben Tabs innerhalb 5 s wird als `blocked` abgewiesen (`download_burst`). Live geprüft (Linux).
+- „YouTube-Filter“: `youtube.js` (Werbung im Player überspringen, Kacheln ausblenden). Nur gegen eine nachgebaute Seite geprüft, nicht gegen echtes YouTube.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

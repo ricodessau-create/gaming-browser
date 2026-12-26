@@ -194,6 +194,13 @@ impl Host {
         true
     }
 
+    /// Vermerkt den zuletzt angelegten Download als abgewiesen.
+    pub fn block_download(&mut self, id: &str) {
+        if let Some(entry) = self.downloads.iter_mut().find(|entry| entry.id == id) {
+            entry.status = DownloadStatusDto::Blocked;
+        }
+    }
+
     /// Fortschritt eines laufenden Downloads.
     pub fn download_progress(&mut self, id: &str, received: u64, total: Option<u64>) {
         if let Some(entry) = self
@@ -213,11 +220,13 @@ impl Host {
     }
 
     pub fn finish_download(&mut self, id: &str, success: bool, file_name: Option<String>) {
-        if let Some(entry) = self
-            .downloads
-            .iter_mut()
-            .find(|entry| entry.id == id && entry.status != DownloadStatusDto::Cancelled)
-        {
+        if let Some(entry) = self.downloads.iter_mut().find(|entry| {
+            entry.id == id
+                && !matches!(
+                    entry.status,
+                    DownloadStatusDto::Cancelled | DownloadStatusDto::Blocked
+                )
+        }) {
             entry.status = if success {
                 DownloadStatusDto::Done
             } else {
@@ -733,17 +742,11 @@ impl Host {
 /// Schalter ohne native Durchsetzung. Die Oberfläche darf sie nicht als wirksam darstellen.
 fn unavailable_privacy() -> &'static [&'static str] {
     if cfg!(target_os = "linux") {
-        &["automaticDownloadsEnabled", "youtubeFilteringEnabled"]
+        &[]
     } else if cfg!(windows) {
-        &[
-            "automaticDownloadsEnabled",
-            "youtubeFilteringEnabled",
-            "thirdPartyCookiesEnabled",
-        ]
+        &["thirdPartyCookiesEnabled"]
     } else {
         &[
-            "automaticDownloadsEnabled",
-            "youtubeFilteringEnabled",
             "thirdPartyCookiesEnabled",
             "imagesEnabled",
             "adBlockingEnabled",

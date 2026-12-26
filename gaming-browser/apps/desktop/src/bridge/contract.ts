@@ -96,7 +96,7 @@ export type DownloadItem = {
   id: string;
   fileName: string;
   url: string;
-  status: "inProgress" | "done" | "failed" | "cancelled";
+  status: "inProgress" | "done" | "failed" | "cancelled" | "blocked";
   dangerous: boolean;
   receivedBytes: number;
   totalBytes: number | null;
