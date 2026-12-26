@@ -149,9 +149,16 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - `webkit_filter::{set_muted, is_playing_audio}` (`ICoreWebView2_8`); im Zweifel gilt ein Tab weiter als laut.
 - Nur für Windows übersetzt und per Clippy geprüft, **nicht unter Windows ausgeführt**. macOS: weiterhin ohne Stumm/Schlaf.
 
+## Schritt 48 – Drittanbieter-Cookies unter Windows (26.12.2026)
+
+- `webkit_filter::block_third_party_cookies`: DevTools-Protokoll `Network.enable` + `Network.setCookieControls`, vor dem ersten Laden jeder Webview; gilt je nach Website-Einstellung, ohne Neustart.
+- Befehl lokal mit Chromium 159 geprüft (gesperrt als Drittanbieter, direkter Besuch behält Cookie). **In WebView2 unter Windows nie ausgeführt.** Das Protokoll ist als experimentell gekennzeichnet und kann sich ändern.
+- Die Startparameter `--test-third-party-cookie-phaseout` u. ä. wirkten im Test nicht – nicht verwenden.
+- Offen: Lehnt WebView2 den Befehl ab, steht das nur auf stderr (im Strikt-Modus bleibt die Seite leer); die Oberfläche zeigt es nicht an.
+
 ## Version 1.0 (Umfang)
 
-Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken, Drittanbieter-Cookies unter Windows.
+Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.

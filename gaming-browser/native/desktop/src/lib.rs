@@ -1327,6 +1327,12 @@ fn install_shields(
     let filter_app = app.clone();
     let after = webview.clone();
     let fallback = then_load.clone();
+    // Vor `with_webview` lesen: im Hauptthread darf der Host nicht gesperrt werden.
+    let block_cookies = then_load.as_ref().is_some_and(|url| {
+        !page_profile(app, url.as_str())
+            .settings
+            .third_party_cookies_enabled
+    });
     let result = webview.with_webview(move |platform| {
         let block = move |request: &webkit_filter::Request| {
             let Ok(url) = Url::parse(&request.url) else {
@@ -1350,13 +1356,33 @@ fn install_shields(
         if let Err(error) = &installed {
             eprintln!("Shields konnten nicht installiert werden: {error}");
         }
-        if let Some(url) = then_load {
-            if installed.is_ok() || !fail_closed {
-                // Außerhalb des WebView2-Rückrufs navigieren.
-                thread::spawn(move || {
-                    let _ = after.navigate(url);
-                });
-            }
+        let Some(url) = then_load else {
+            return;
+        };
+        if installed.is_err() && fail_closed {
+            return;
+        }
+        // Außerhalb des WebView2-Rückrufs navigieren.
+        let navigate = move || {
+            thread::spawn(move || {
+                let _ = after.navigate(url);
+            });
+        };
+        if !block_cookies {
+            navigate();
+            return;
+        }
+        let requested =
+            webkit_filter::block_third_party_cookies(&platform.controller(), move |result| {
+                if let Err(error) = &result {
+                    eprintln!("Drittanbieter-Cookies nicht gesperrt: {error}");
+                }
+                if result.is_ok() || !fail_closed {
+                    navigate();
+                }
+            });
+        if let Err(error) = requested {
+            eprintln!("Drittanbieter-Cookies nicht gesperrt: {error}");
         }
     });
     if result.is_err() && !fail_closed {

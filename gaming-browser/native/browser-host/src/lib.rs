@@ -833,10 +833,8 @@ impl Host {
 
 /// Schalter ohne native Durchsetzung. Die Oberfläche darf sie nicht als wirksam darstellen.
 fn unavailable_privacy() -> &'static [&'static str] {
-    if cfg!(target_os = "linux") {
+    if cfg!(any(target_os = "linux", windows)) {
         &[]
-    } else if cfg!(windows) {
-        &["thirdPartyCookiesEnabled"]
     } else {
         &[
             "thirdPartyCookiesEnabled",
