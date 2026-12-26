@@ -182,6 +182,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
     if let Command::CancelDownload { id } = &command {
         transfers::cancel(app, id.clone());
     }
+    if let Command::FillPassword { id } = &command {
+        fill_password(app, id);
+    }
     if let Command::FindInPage { text, backwards } = &command {
         find_in_page(app, text, *backwards);
     }
@@ -449,6 +452,34 @@ fn find_in_page(app: &AppHandle, text: &str, backwards: bool) {
     };
     if let Ok(needle) = serde_json::to_string(text) {
         let _ = webview.eval(format!("window.find({needle}, false, {backwards}, true)"));
+    }
+}
+
+/// Trägt einen Eintrag in die aktive Seite ein. Maßgeblich ist die Adresse der Webview, nicht
+/// die der Liste; das Skript prüft die Herkunft noch einmal selbst.
+fn fill_password(app: &AppHandle, id: &str) {
+    let state = app.state::<AppState>();
+    let response = lock(&state.host).handle(Command::GetState);
+    let Response::State(snapshot) = response else {
+        return;
+    };
+    let Some(webview) = snapshot
+        .active_tab_id
+        .and_then(|tab| app.get_webview(&page_label(&tab)))
+    else {
+        return;
+    };
+    let Ok(page) = webview.url() else {
+        return;
+    };
+    let Some((origin, username, password)) = lock(&state.host).credentials_for(id, &page) else {
+        return;
+    };
+    if let Ok(arguments) = serde_json::to_string(&[origin, username, password]) {
+        let _ = webview.eval(format!(
+            "({}).apply(null, {arguments});",
+            include_str!("fill.js").trim_end().trim_end_matches(';')
+        ));
     }
 }
 

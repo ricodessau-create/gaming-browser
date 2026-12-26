@@ -137,6 +137,16 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Regel: Auf dem Haupt-Thread (Webview-Rückrufe) nie `pages` oder `serial` sperren – beide werden über blockierende Webview-Aufrufe gehalten. Der Download-Schutz hat deshalb eine eigene Sperre.
 - `transfers::cancel` ruft den Abbruch erst nach Freigabe der `thread_local`-Liste auf (WebView2 kann sofort zurückrufen).
 
+## Schritt 46 – Passwortmanager (26.12.2026)
+
+- `crates/passwords` (verschlüsselte `passwords.bin`, strenge Herkunft, nie Klartext, unlesbare Datei wird nie überschrieben), IPC `get/save/remove/reveal/generate/fillPassword`, `passwords.tsx`, `native/desktop/src/fill.js`.
+- Kein automatisches Ausfüllen, kein Mitlesen aus Seiten; Ausfüllen nur per Klick bei exakt gleicher Herkunft. Kein Master-Passwort.
+- Live geprüft (Linux, Dateischlüssel): speichern, ausfüllen, kein Klartext. Windows-Schlüsselbund und -Ausfüllen nicht ausgeführt.
+
+## Version 1.0 (Umfang)
+
+Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken, Drittanbieter-Cookies unter Windows.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

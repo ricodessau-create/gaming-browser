@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
 use ipc_contract::{
-    BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, Response,
+    BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, PasswordDto, Response,
     SearchEngineDto, ShieldsLevelDto, StateDto, SuggestionDto, TabDto,
 };
 use library::Library;
@@ -39,6 +39,8 @@ pub struct Host {
     downloads: Vec<DownloadDto>,
     /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
     key: Option<secure_store::Key>,
+    /// `None` ohne Schlüssel oder ohne Speicherort: Passwörter nie im Klartext.
+    vault: Option<passwords::Vault>,
     blocklist_path: Option<PathBuf>,
 }
 
@@ -86,6 +88,10 @@ impl Host {
         {
             let _ = network_engine::install_blocklist(&text);
         }
+        let vault = session_path
+            .as_ref()
+            .zip(key.as_ref())
+            .map(|(path, key)| passwords::Vault::open(path.with_file_name("passwords.bin"), key));
         let privacy_policy = privacy_path
             .as_deref()
             .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
@@ -108,6 +114,7 @@ impl Host {
                 .and_then(|text| text.trim().parse().ok()),
             ram_limit_path,
             blocklist_path,
+            vault,
             privacy_policy,
             library_revision: 0,
             downloads: Vec::new(),
@@ -192,6 +199,66 @@ impl Host {
             }
         }
         true
+    }
+
+    fn change_vault(
+        &mut self,
+        change: impl FnOnce(
+            &mut passwords::Vault,
+            &secure_store::Key,
+        ) -> Result<(), passwords::VaultError>,
+    ) -> Result<(), String> {
+        if self.private_mode {
+            return Err("Im Privatmodus wird nichts gespeichert".into());
+        }
+        match (&mut self.vault, &self.key) {
+            (Some(vault), Some(key)) => change(vault, key).map_err(|error| error.to_string()),
+            _ => Err("Passwörter sind nicht verfügbar (kein Schlüssel)".into()),
+        }
+    }
+
+    fn password_list(&self) -> Response {
+        let active = self.active_origin();
+        let Some(vault) = self.vault.as_ref().filter(|vault| !vault.unreadable()) else {
+            return Response::Passwords {
+                items: Vec::new(),
+                available: false,
+            };
+        };
+        let mut items: Vec<PasswordDto> = vault
+            .entries()
+            .iter()
+            .map(|entry| PasswordDto {
+                id: entry.id.clone(),
+                origin: entry.origin.clone(),
+                username: entry.username.clone(),
+                matches: active.as_deref() == Some(entry.origin.as_str()),
+            })
+            .collect();
+        items.sort_by(|a, b| {
+            (!a.matches, &a.origin, &a.username).cmp(&(!b.matches, &b.origin, &b.username))
+        });
+        Response::Passwords {
+            items,
+            available: true,
+        }
+    }
+
+    fn active_origin(&self) -> Option<String> {
+        let tab = self.state.tab(self.state.active_tab_id?).ok()?;
+        passwords::normalize_origin(&tab.url)
+    }
+
+    /// Zugangsdaten eines Eintrags – nur, wenn `page` genau dessen Herkunft hat.
+    pub fn credentials_for(&self, id: &str, page: &Url) -> Option<(String, String, String)> {
+        let entry = self.vault.as_ref()?.get(id)?;
+        (page.origin().ascii_serialization() == entry.origin).then(|| {
+            (
+                entry.origin.clone(),
+                entry.username.clone(),
+                entry.password.clone(),
+            )
+        })
     }
 
     /// Vermerkt den zuletzt angelegten Download als abgewiesen.
@@ -538,6 +605,31 @@ impl Host {
                     .map_err(|e| e.to_string())?;
             }
 
+            Command::GetPasswords => return Ok(self.password_list()),
+            Command::SavePassword {
+                site,
+                username,
+                password,
+            } => {
+                self.change_vault(|vault, key| vault.save(key, &site, &username, &password))?;
+                return Ok(self.password_list());
+            }
+            Command::RemovePassword { id } => {
+                self.change_vault(|vault, key| vault.remove(key, &id))?;
+                return Ok(self.password_list());
+            }
+            Command::RevealPassword { id } => {
+                let entry = self.vault.as_ref().and_then(|vault| vault.get(&id));
+                let entry = entry.ok_or("Eintrag nicht gefunden")?;
+                return Ok(Response::Password {
+                    password: entry.password.clone(),
+                });
+            }
+            Command::GeneratePassword => {
+                let password = passwords::generate(20).ok_or("Zufallszahlen nicht verfügbar")?;
+                return Ok(Response::Password { password });
+            }
+            Command::FillPassword { .. } => {}
             Command::FindInPage { .. } => {}
             Command::CancelDownload { id } => {
                 if let Some(entry) = self
@@ -1420,6 +1512,47 @@ mod tests {
         let lib_raw = std::fs::read(dir.join("library.json")).unwrap();
         assert!(lib_raw.starts_with(b"ANDV1"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn passwords_need_a_key_and_fill_only_the_exact_origin() {
+        let save = Command::SavePassword {
+            site: "example.com".into(),
+            username: "rico".into(),
+            password: "geheim".into(),
+        };
+        let mut without_key = Host::new(None, Edition::Free);
+        assert!(matches!(
+            without_key.handle(save.clone()),
+            Response::Error { .. }
+        ));
+
+        let dir = std::env::temp_dir().join(format!("andv-host-pw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut host = Host::with_key(
+            Some(dir.join("session.json")),
+            Edition::Free,
+            Some(secure_store::Key::generate().unwrap()),
+        );
+        let Response::Passwords { items, available } = host.handle(save) else {
+            panic!("Liste erwartet");
+        };
+        assert!(available);
+        let id = items[0].id.clone();
+        let page = |url: &str| Url::parse(url).unwrap();
+        assert!(
+            host.credentials_for(&id, &page("https://example.com/login"))
+                .is_some()
+        );
+        for other in [
+            "http://example.com/",
+            "https://www.example.com/",
+            "https://example.com.evil.test/",
+            "https://example.com:8443/",
+        ] {
+            assert!(host.credentials_for(&id, &page(other)).is_none(), "{other}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

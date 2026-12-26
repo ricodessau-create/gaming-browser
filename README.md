@@ -59,6 +59,8 @@ IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
    (überspringt markierte Videowerbung, ohne Garantie) wirken ebenfalls. Unter Windows ist
    „Drittanbieter-Cookies“ noch ohne Wirkung (in den Einstellungen gesperrt). Der „blockiert“-Zähler bleibt 0.
    Sperrliste: rund 49.000 Adressen aus [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT), wird wöchentlich automatisch aktualisiert.
+   **Passwortmanager:** verschlüsselt auf dem Gerät, Ausfüllen nur per Klick auf der exakt passenden
+   Seite, ohne Master-Passwort und ohne Synchronisation.
    **Installer:** GitHub → Actions → „Andromeda Installer“ → letzter Lauf → Artifacts (unsigniert).
    **RAM-Limiter und Ressourcenmonitor** sind da (Windows ungeprüft, macOS ohne Messung).
 2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,
