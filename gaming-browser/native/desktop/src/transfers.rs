@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Webview};
@@ -13,7 +14,7 @@ const UPDATE_EVERY: Duration = Duration::from_millis(500);
 
 struct Running {
     id: String,
-    cancel: Box<dyn Fn()>,
+    cancel: Rc<dyn Fn()>,
     reported: Option<Instant>,
 }
 
@@ -43,7 +44,7 @@ fn progress(
                 key,
                 Running {
                     id,
-                    cancel: cancel(),
+                    cancel: Rc::from(cancel()),
                     reported: None,
                 },
             );
@@ -75,11 +76,17 @@ fn over(key: usize) {
 /// nur in der Liste abgebrochen und wird beim ersten Datenpaket gestoppt.
 pub fn cancel(app: &AppHandle, id: String) {
     let _ = app.run_on_main_thread(move || {
-        RUNNING.with_borrow(|running| {
-            if let Some(entry) = running.values().find(|entry| entry.id == id) {
-                (entry.cancel)();
-            }
+        // Erst die Liste freigeben: WebView2 kann noch während `Cancel` das Ende melden,
+        // das dieselbe Liste ändert.
+        let cancel = RUNNING.with_borrow(|running| {
+            running
+                .values()
+                .find(|entry| entry.id == id)
+                .map(|entry| entry.cancel.clone())
         });
+        if let Some(cancel) = cancel {
+            cancel();
+        }
     });
 }
 

@@ -127,6 +127,16 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - „Automatische Downloads“: aus = zweiter Download desselben Tabs innerhalb 5 s wird als `blocked` abgewiesen (`download_burst`). Live geprüft (Linux).
 - „YouTube-Filter“: `youtube.js` (Werbung im Player überspringen, Kacheln ausblenden). Nur gegen eine nachgebaute Seite geprüft, nicht gegen echtes YouTube.
 
+## Schritt 45 – Fehlerkorrekturen vor dem Windows-Test (26.12.2026)
+
+- Regel: Auf dem Haupt-Thread (Webview-Rückrufe) nie `pages` oder `serial` sperren – beide werden über blockierende Webview-Aufrufe gehalten. Der Download-Schutz hat deshalb eine eigene Sperre.
+- `transfers::cancel` ruft den Abbruch erst nach Freigabe der `thread_local`-Liste auf (WebView2 kann sofort zurückrufen).
+
+## Schritt 45 – Fehlerkorrekturen vor dem Windows-Test (26.12.2026)
+
+- Regel: Auf dem Haupt-Thread (Webview-Rückrufe) nie `pages` oder `serial` sperren – beide werden über blockierende Webview-Aufrufe gehalten. Der Download-Schutz hat deshalb eine eigene Sperre.
+- `transfers::cancel` ruft den Abbruch erst nach Freigabe der `thread_local`-Liste auf (WebView2 kann sofort zurückrufen).
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
