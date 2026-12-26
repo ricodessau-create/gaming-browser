@@ -112,6 +112,25 @@ pub enum Command {
         muted: bool,
     },
     /// Speicherlimit des Browsers in MB (`None` = aus).
+    GetPasswords,
+    /// Neuer Eintrag; gleiche Seite und Benutzername ersetzen das Passwort.
+    SavePassword {
+        site: String,
+        username: String,
+        password: String,
+    },
+    RemovePassword {
+        id: String,
+    },
+    /// Klartext für „Anzeigen“; nur die Oberfläche darf das aufrufen.
+    RevealPassword {
+        id: String,
+    },
+    GeneratePassword,
+    /// In die aktive Seite eintragen (führt nur die Desktop-App aus).
+    FillPassword {
+        id: String,
+    },
     /// Laufenden Download abbrechen.
     CancelDownload {
         id: String,
@@ -166,6 +185,17 @@ pub enum DownloadStatusDto {
     Cancelled,
     /// Als zweiter automatischer Download kurz nach einem anderen abgewiesen.
     Blocked,
+}
+
+/// Eintrag ohne Passwort.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordDto {
+    pub id: String,
+    pub origin: String,
+    pub username: String,
+    /// Passt zur Seite im aktiven Tab.
+    pub matches: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +301,14 @@ pub enum Response {
     Library {
         history: Vec<HistoryItemDto>,
         bookmarks: Vec<BookmarkDto>,
+    },
+    Passwords {
+        items: Vec<PasswordDto>,
+        /// `false`: kein Schlüssel oder die Datei ist nicht lesbar.
+        available: bool,
+    },
+    Password {
+        password: String,
     },
     Imported {
         added: u32,

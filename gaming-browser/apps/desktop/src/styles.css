@@ -1292,3 +1292,27 @@ input:focus-visible {
   height: 6px;
   accent-color: #8b5cf6;
 }
+
+.password-form {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.password-form input {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+}
+
+.password-shown {
+  display: block;
+  word-break: break-all;
+  user-select: all;
+}
+
+.library-remove.danger {
+  color: #f87171;
+}

@@ -10,6 +10,7 @@ import {
   Gauge,
   Globe,
   History,
+  KeyRound,
   Home,
   Menu,
   Moon,
@@ -26,12 +27,13 @@ import {
 } from "lucide-react";
 import { START_PAGE, type Suggestion, type TabDto } from "./bridge/contract";
 import { DownloadsPanel, GamePanel, LibraryPanel, ResourcePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { PasswordsPanel } from "./components/passwords";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri, sendCommand } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
-type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads" | "resources";
+type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads" | "resources" | "passwords";
 
 function isWebUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://");
@@ -430,6 +432,10 @@ export default function App() {
                 <Bookmark size={17} />
                 <span>Lesezeichen</span>
               </button>
+              <button className="sidebar-item" onClick={() => togglePanel("passwords")}>
+                <KeyRound size={17} />
+                <span>Passwörter</span>
+              </button>
               <button className="sidebar-item" onClick={() => togglePanel("downloads")}>
                 <Download size={17} />
                 <span>Downloads</span>
@@ -540,6 +546,7 @@ export default function App() {
               {panel === "game" && <GamePanel state={state} send={send} />}
               {panel === "resources" && <ResourcePanel state={state} send={send} />}
               {panel === "settings" && <SettingsPanel state={state} send={send} />}
+              {panel === "passwords" && <PasswordsPanel state={state} />}
               {panel === "downloads" && <DownloadsPanel state={state} send={send} />}
               {(panel === "history" || panel === "bookmarks") && (
                 <LibraryPanel kind={panel} state={state} send={send} />

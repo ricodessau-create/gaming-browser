@@ -407,6 +407,7 @@ dependencies = [
  "library",
  "licensing",
  "network-engine",
+ "passwords",
  "resource-manager",
  "secure-store",
  "serde",
@@ -2879,6 +2880,18 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "passwords"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "secure-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]

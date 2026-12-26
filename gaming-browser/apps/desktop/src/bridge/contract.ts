@@ -35,6 +35,12 @@ export type Command =
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "clearBrowsingData" }
   | { type: "revealDownload"; payload: { id: string } }
+  | { type: "getPasswords" }
+  | { type: "savePassword"; payload: { site: string; username: string; password: string } }
+  | { type: "removePassword"; payload: { id: string } }
+  | { type: "revealPassword"; payload: { id: string } }
+  | { type: "generatePassword" }
+  | { type: "fillPassword"; payload: { id: string } }
   | { type: "cancelDownload"; payload: { id: string } }
   | { type: "removeDownload"; payload: { id: string } }
   | { type: "clearDownloads" }
@@ -111,7 +117,11 @@ export type Response =
   | { type: "suggestions"; payload: { items: Suggestion[] } }
   | { type: "library"; payload: { history: HistoryItem[]; bookmarks: BookmarkItem[] } }
   | { type: "verdict"; payload: { allowed: boolean; reason: string | null } }
+  | { type: "passwords"; payload: { items: PasswordItem[]; available: boolean } }
+  | { type: "password"; payload: { password: string } }
   | { type: "imported"; payload: { added: number; skipped: number } }
   | { type: "error"; payload: { message: string } };
+
+export type PasswordItem = { id: string; origin: string; username: string; matches: boolean };
 
 export const START_PAGE = "andromeda://start";
