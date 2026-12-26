@@ -100,6 +100,11 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Live geprüft (Linux) mit Testseite; nicht gegen echte Seiten geprüft.
 - Achtung beim Prüfen: Exit-Codes nie hinter `| tail` verstecken; vor dem Smoke-Test keinen Server auf Port 8099 laufen lassen.
 
+## Schritt 40 – Links im Hintergrund-Tab (26.12.2026)
+
+- Linux: Mittelklick und Strg+Klick (`install_link_clicks`), live geprüft. Windows macht das WebView2 selbst (nicht geprüft).
+- Geprüft: offene Tabs werden nach einem Neustart wiederhergestellt.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

@@ -366,6 +366,54 @@ fn install_shortcuts(app: &AppHandle, webview: &Webview) {
     });
 }
 
+/// Mittelklick oder Strg+Klick auf einen Link öffnet ihn in einem Hintergrund-Tab
+/// (WebView2 macht das unter Windows selbst).
+#[cfg(target_os = "linux")]
+fn install_link_clicks(app: &AppHandle, webview: &Webview) {
+    use gtk::prelude::WidgetExt;
+    use webkit2gtk::{HitTestResultExt, WebViewExt};
+    let app = app.clone();
+    let _ = webview.with_webview(move |platform| {
+        let hovered = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let target = hovered.clone();
+        let view = platform.inner();
+        view.connect_mouse_target_changed(move |_, hit, _| {
+            *target.borrow_mut() = hit
+                .context_is_link()
+                .then(|| hit.link_uri().map(|uri| uri.to_string()))
+                .flatten();
+        });
+        view.connect_button_press_event(move |_, event| {
+            let ctrl = event.state().contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            let wanted = event.button() == 2 || (event.button() == 1 && ctrl);
+            let link = hovered.borrow().clone().filter(|url| is_web_url(url));
+            match link {
+                Some(url) if wanted => {
+                    open_in_background(&app, url);
+                    gtk::glib::Propagation::Stop
+                }
+                _ => gtk::glib::Propagation::Proceed,
+            }
+        });
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn open_in_background(app: &AppHandle, url: String) {
+    let app = app.clone();
+    later(move || {
+        let state = app.state::<AppState>();
+        let response = lock(&state.host).handle(Command::GetState);
+        let Response::State(before) = response else {
+            return;
+        };
+        apply(&app, Command::CreateTab { url: Some(url) });
+        if let Some(tab_id) = before.active_tab_id {
+            apply(&app, Command::ActivateTab { tab_id });
+        }
+    });
+}
+
 /// macOS: die Oberfläche behandelt ihre eigenen Kürzel; auf Webseiten noch nicht.
 #[cfg(not(any(target_os = "linux", windows)))]
 fn install_shortcuts(_app: &AppHandle, _webview: &Webview) {}
@@ -631,6 +679,8 @@ fn create_page(
         Ok(webview) => {
             apply_engine_settings(&webview, &profile.settings);
             install_shortcuts(app, &webview);
+            #[cfg(target_os = "linux")]
+            install_link_clicks(app, &webview);
             install_shields(
                 app,
                 &webview,
