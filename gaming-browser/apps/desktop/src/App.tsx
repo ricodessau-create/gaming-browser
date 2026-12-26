@@ -325,7 +325,7 @@ export default function App() {
             onClick={() => togglePanel("shields")}
           >
             <ShieldIcon level={state.shieldsLevel} siteEnabled={state.activeSiteShieldsEnabled} />
-            {state.blockedCount > 0 && <span className="count-badge">{state.blockedCount}</span>}
+            {(state.pageBlocked ?? state.blockedCount) > 0 && <span className="count-badge">{state.pageBlocked ?? state.blockedCount}</span>}
           </button>
           <input
             ref={addressRef}

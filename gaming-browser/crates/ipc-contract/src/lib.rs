@@ -264,6 +264,8 @@ pub struct StateDto {
     pub shields_level: ShieldsLevelDto,
     pub search_engine: SearchEngineDto,
     pub blocked_count: u64,
+    /// Auf der aktiven Seite blockierte Anfragen; `None`, wo nicht zählbar.
+    pub page_blocked: Option<u32>,
     /// Domains in der großen Sperrliste.
     pub blocklist_entries: u64,
     pub private_mode: bool,

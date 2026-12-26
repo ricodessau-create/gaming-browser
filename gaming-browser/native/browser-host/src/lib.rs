@@ -812,6 +812,7 @@ impl Host {
             private_mode: self.private_mode,
             ram_limit_mb: self.ram_limit_mb,
             memory_mb: None,
+            page_blocked: None,
             unavailable_privacy: unavailable_privacy()
                 .iter()
                 .map(|key| key.to_string())
