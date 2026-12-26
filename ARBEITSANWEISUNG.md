@@ -71,6 +71,8 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 
 **Achtung (26.12.2026):** GitHub Actions startet seit dem Merge von PR #18 nicht mehr („account payments have failed or spending limit“). Rico muss das unter Billing prüfen. Letzter vollständig grüner Stand: CI 51945860401, Installer 51945860471 (gleicher Code wie `main`).
 
+**Actions-Minuten sparen (26.12.2026):** Installer nur manuell, macOS-CI nur manuell, keine Doppelläufe mehr. Vor Releases die CI einmal manuell starten.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

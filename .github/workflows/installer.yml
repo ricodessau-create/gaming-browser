@@ -1,11 +1,7 @@
 name: Andromeda Installer
 
+# Nur auf Knopfdruck (Actions → Andromeda Installer → Run workflow), um Minuten zu sparen.
 on:
-  push:
-    branches: [main]
-    paths: ["gaming-browser/**", ".github/workflows/installer.yml"]
-  pull_request:
-    paths: [".github/workflows/installer.yml", "gaming-browser/native/desktop/tauri.conf.json"]
   workflow_dispatch:
 
 permissions:
