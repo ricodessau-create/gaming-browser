@@ -54,12 +54,10 @@ IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
 
 **Noch nicht vorhanden – ehrlich gesagt der größte Teil des Weges:**
 
-1. **Shields blockieren Unterressourcen jetzt nativ – aber nur unter Linux** (WebKit-Content-Blocker,
-   Crate `native/webkit-filter`, einziger `unsafe`-Ort). Stufe, Seiten-Schalter und Strikt-Modus wirken
-   (live getestet: Tracker-Anfragen kommen nicht beim Server an). **Offen:** Windows (WebView2) und
-   macOS (WKContentRuleList) blockieren noch nichts; der „blockiert“-Zähler bleibt 0 (WebKit meldet
-   keine Treffer); Tab-Sleeping und Stummschalter wirken noch nicht auf echte Prozesse/Ton;
-   Kamera/Mikro/Ort werden unter Linux abgelehnt, Windows/macOS noch nicht.
+1. **Shields und Datenschutz-Schalter wirken unter Linux und Windows**; unter macOS fehlt noch der
+   Netzfilter. Ohne Wirkung sind überall „Automatische Downloads“ und „YouTube-Filter“, unter Windows
+   zusätzlich „Drittanbieter-Cookies“ (in den Einstellungen gesperrt). Der „blockiert“-Zähler bleibt 0.
+   **Installer:** GitHub → Actions → „Andromeda Installer“ → letzter Lauf → Artifacts (unsigniert).
 2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,
    **Lesezeichen, Verlauf, Downloads** (in der UI als „Folgt" deaktiviert).
 3. **Opera-GX-Extras:** CPU-/Netzwerk-Limiter erzwingen (Policy existiert, Durchsetzung braucht

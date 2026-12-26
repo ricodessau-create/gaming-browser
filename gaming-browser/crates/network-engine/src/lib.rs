@@ -477,6 +477,48 @@ impl ContentBlocker {
         serde_json::to_string(&rules).ok()
     }
 
+    /// Sperrentscheidung für Engines ohne Regeldatei (WebView2). Entspricht [`Self::page_rules`];
+    /// Dokumente (auch Rahmen) werden hier nie gesperrt.
+    pub fn blocks_subresource(
+        &self,
+        page: Option<&Url>,
+        request: &Url,
+        is_image: bool,
+        is_script: bool,
+        settings: &PrivacySettings,
+    ) -> bool {
+        if !matches!(request.scheme(), "http" | "https" | "ws" | "wss") {
+            return false;
+        }
+        if is_image && !settings.images_enabled {
+            return true;
+        }
+        let page_host = page.and_then(Url::host_str);
+        let Some(host) = request.host_str() else {
+            return false;
+        };
+        if !self.shields_active(page_host) {
+            return false;
+        }
+        let mut candidate = host;
+        loop {
+            if self.blocked_hosts.contains(candidate) {
+                return if TRACKER_HOSTS.contains(&candidate) {
+                    settings.tracker_blocking_enabled
+                } else {
+                    settings.ad_blocking_enabled
+                };
+            }
+            match candidate.split_once('.') {
+                Some((_, rest)) if rest.contains('.') => candidate = rest,
+                _ => break,
+            }
+        }
+        self.level == ShieldsLevel::Strict
+            && is_script
+            && page_host.is_some_and(|page| registrable_domain(page) != registrable_domain(host))
+    }
+
     fn host_is_listed(&self, host: &str) -> bool {
         let mut candidate = host;
 
@@ -540,6 +582,55 @@ pub fn registrable_domain(host: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subresource_decision_matches_switches() {
+        let url = |value: &str| Url::parse(value).unwrap();
+        let mut blocker = ContentBlocker::default();
+        let page = url("https://example.org/");
+        let mut settings = PrivacySettings::default();
+        let blocks = |b: &ContentBlocker, s: &PrivacySettings, u: &str, img, js| {
+            b.blocks_subresource(Some(&page), &url(u), img, js, s)
+        };
+        assert!(blocks(
+            &blocker,
+            &settings,
+            "http://www.hotjar.com/t",
+            false,
+            true
+        ));
+        assert!(!blocks(
+            &blocker,
+            &settings,
+            "https://cdn.test/a.js",
+            false,
+            true
+        ));
+        blocker.set_level(ShieldsLevel::Strict);
+        assert!(blocks(
+            &blocker,
+            &settings,
+            "https://cdn.test/a.js",
+            false,
+            true
+        ));
+        settings.tracker_blocking_enabled = false;
+        assert!(!blocks(
+            &blocker,
+            &settings,
+            "http://hotjar.com/t",
+            true,
+            false
+        ));
+        settings.images_enabled = false;
+        assert!(blocks(
+            &blocker,
+            &settings,
+            "https://example.org/a.png",
+            true,
+            false
+        ));
+    }
+
     #[test]
     fn privacy_switches_shape_page_rules() {
         let blocker = ContentBlocker::default();

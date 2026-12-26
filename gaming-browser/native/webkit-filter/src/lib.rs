@@ -4,6 +4,27 @@
 //! die FFI-Funktionen direkt aufgerufen. Das ist der einzige Ort im Projekt mit `unsafe`.
 //! Alle Funktionen müssen im GTK-Hauptthread laufen (in Tauri: innerhalb von `with_webview`).
 
+/// Art einer Unterressource (für die Sperrentscheidung).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestKind {
+    Image,
+    Script,
+    Other,
+}
+
+/// Eine Anfrage einer Seite, wie sie der Windows-Filter meldet.
+#[derive(Debug, Clone)]
+pub struct Request {
+    pub url: String,
+    pub page: String,
+    pub kind: RequestKind,
+}
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use self::windows::install;
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]

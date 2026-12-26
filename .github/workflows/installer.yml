@@ -1,0 +1,54 @@
+name: Andromeda Installer
+
+on:
+  push:
+    branches: [main]
+    paths: ["gaming-browser/**", ".github/workflows/installer.yml"]
+  pull_request:
+    paths: [".github/workflows/installer.yml", "gaming-browser/native/desktop/tauri.conf.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, bundles: nsis }
+          - { name: Linux, os: ubuntu-24.04, bundles: "deb,appimage" }
+          - { name: macOS, os: macos-latest, bundles: dmg }
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf xdg-utils
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gaming-browser/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gaming-browser -> target
+      - working-directory: gaming-browser
+        run: |
+          npm ci
+          npm run build
+      - working-directory: gaming-browser/native/desktop
+        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Andromeda-${{ matrix.name }}
+          path: |
+            gaming-browser/target/release/bundle/nsis/*.exe
+            gaming-browser/target/release/bundle/deb/*.deb
+            gaming-browser/target/release/bundle/appimage/*.AppImage
+            gaming-browser/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

@@ -26,7 +26,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
 - [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
 - [ ] Privatmodus darf keine dauerhaften Policy-Änderungen speichern.
-- [ ] Native Tracker-/Werbefilter auf Windows (WebView2) und macOS (WKWebView) implementieren; Linux weiter pflegen.
+- [ ] Nativer Tracker-/Werbefilter auf macOS (WKWebView); Windows (Schritt 35) und Linux vorhanden.
 - [ ] Werbe- und Trackerfilter trennen, EasyList/EasyPrivacy sicher laden, versionieren und aktualisieren.
 - [ ] Kosmetische Filter und Cookie-Banner-Regeln ergänzen.
 - [ ] YouTube-spezifische Filter entwickeln und Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe regressionsprüfen. Keine pauschale Sperre von Hosts, die auch Videowiedergabe liefern; keine 100-Prozent-Garantie behaupten.
@@ -61,6 +61,13 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Sicherheitsfehler behoben: iframe-Navigationen überschrieben die Adresse des Tabs. Die Adressleiste folgt jetzt nur der Hauptseite (`page_committed`, geordnete Warteschlange `later`).
 - [x] Live unter Linux (Xvfb) geprüft: Standardschalter, JavaScript aus, Bilder aus, iframe mit Tracking-Parameter, Link mit `utm_*`, Website-Ausnahme speichern. Kamera/Mikrofon mit echter Hardware und Cookie-Blockade mit echter Drittseite nicht geprüft.
 - Grenze: Ein Rahmen, dessen Adresse bereinigt werden müsste, bleibt leer (auch verschachtelte/umgeleitete Rahmen prüfen). Seiten ohne pushState-Meldung (Single-Page-Apps) ändern die Adressleiste nicht.
+
+## Schritt 35 – Windows-Filter, Echttest in CI, Installer (26.12.2026)
+
+- [x] WebView2-Filter (`native/webkit-filter/src/windows.rs`, `ContentBlocker::blocks_subresource`): Werbung, Tracker, Bilder, Strikt = Drittanbieter-Skripte. Drittanbieter-Cookies unter Windows weiter ohne Wirkung.
+- [x] `gaming-browser/scripts/smoke.py` startet die echte App (Debug: `ANDROMEDA_START_URL`) und prüft am Server, dass ein Tracker nicht ankommt und das Seitenskript wirkt. Läuft in CI unter Ubuntu und Windows.
+- [x] `.github/workflows/installer.yml` baut Installer (Windows NSIS, Linux deb/AppImage, macOS dmg) als Actions-Artefakte. Unsigniert: Windows/macOS warnen beim Start. Kein Auto-Update.
+- [ ] macOS: nativer Netzfilter (WKContentRuleList) fehlt weiter.
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
