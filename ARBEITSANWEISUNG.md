@@ -117,6 +117,11 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Von Unterdomains abgedeckte Einträge werden entfernt, sonst startet Linux rund 1,5 s langsamer.
 - Live geprüft (Linux): echter Download. Windows nur übersetzt.
 
+## Schritt 43 – Windows-Testbuild ohne Actions (26.12.2026)
+
+- Zusätzlich zur Prüfung aus Schritt 38: `npm run build`, dann `cargo build --release -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu -p andromeda-desktop --features tauri/custom-protocol` (gleiche Umgebungsvariablen). `andromeda.exe` + `WebView2Loader.dll` als ZIP an Rico gegeben.
+- Diese Fassung wurde nie unter Windows gestartet. Warten auf Ricos Testergebnis.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
