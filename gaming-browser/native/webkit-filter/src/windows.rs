@@ -12,7 +12,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2_4,
-    ICoreWebView2DownloadOperation,
+    ICoreWebView2_8, ICoreWebView2DownloadOperation,
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
@@ -136,6 +136,26 @@ pub fn install_keys(
     let mut token = 0;
     // SAFETY: Controller lebt; `token` ist ein gültiger Ausgabezeiger.
     unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) }
+}
+
+/// Schaltet den Ton dieser Webview stumm oder wieder an.
+pub fn set_muted(controller: &ICoreWebView2Controller, muted: bool) -> windows::core::Result<()> {
+    // SAFETY: lebendes COM-Objekt im UI-Thread.
+    unsafe {
+        let core: ICoreWebView2_8 = controller.CoreWebView2()?.cast()?;
+        core.SetIsMuted(muted)
+    }
+}
+
+/// Gibt die Seite gerade Ton aus? Zählt auch, wenn der Tab stumm geschaltet ist.
+pub fn is_playing_audio(controller: &ICoreWebView2Controller) -> windows::core::Result<bool> {
+    let mut playing = windows::core::BOOL::default();
+    // SAFETY: lebendes COM-Objekt im UI-Thread mit gültigem Ausgabezeiger.
+    unsafe {
+        let core: ICoreWebView2_8 = controller.CoreWebView2()?.cast()?;
+        core.IsDocumentPlayingAudio(&mut playing)?;
+    }
+    Ok(playing.as_bool())
 }
 
 /// Windows-Tastencode → Name wie in der Kürzeltabelle.
