@@ -291,7 +291,7 @@ export function SettingsPanel({ state, send }: PanelProps) {
         </button>
         <small>
           {state.privateMode
-            ? "Aktiv: Sitzung und Verlauf werden nicht auf der Festplatte gespeichert."
+            ? "Aktiv: nichts wird gespeichert. Beim Ausschalten sind die privaten Tabs weg."
             : "Aus: Die Sitzung wird lokal gesichert (nur für dich lesbar)."}
         </small>
       </div>
