@@ -463,6 +463,7 @@ impl Host {
                     .map_err(|e| e.to_string())?;
             }
 
+            Command::FindInPage { .. } => {}
             Command::SetRamLimit { mb } => {
                 self.ram_limit_mb = mb.map(|mb| mb.clamp(512, 65_536));
                 if let (false, Some(path)) = (self.private_mode, &self.ram_limit_path) {

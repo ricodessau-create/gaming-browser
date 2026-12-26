@@ -16,6 +16,7 @@ export type PrivacyPolicy = { global: PrivacySettings; sites: Record<string, Sit
 
 export type Command =
   | { type: "getState" }
+  | { type: "findInPage"; payload: { text: string; backwards: boolean } }
   | { type: "setRamLimit"; payload: { mb: number | null } }
   | { type: "createTab"; payload: { url?: string | null } }
   | { type: "closeTab"; payload: { tabId: string } }

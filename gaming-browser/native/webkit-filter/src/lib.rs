@@ -23,7 +23,7 @@ pub struct Request {
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use self::windows::install;
+pub use self::windows::{install, install_keys};
 
 #[cfg(target_os = "linux")]
 mod linux;

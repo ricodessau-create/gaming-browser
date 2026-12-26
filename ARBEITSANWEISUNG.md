@@ -85,6 +85,15 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] Ressourcenmonitor-Panel; CPU-Anzeige im Game Mode entfernt (wurde nie durchgesetzt).
 - [x] Unter Linux live geprüft (3 von 4 Tabs eingeschlafen). Windows ungeprüft; macOS misst nicht (`memoryMb = null`).
 
+## Schritt 38 – Tastenkürzel, Zoom, Suche auf der Seite (26.12.2026)
+
+- Kürzel werden nativ an jeder Webview abgefangen (`native/desktop/src/shortcuts.rs`; Linux GTK `key-press-event`, Windows `AcceleratorKeyPressed` in `webkit-filter`), Seiten bekommen kein IPC.
+- Strg+T/W/Umschalt+T/Tab/L/F/H/D/R, F5, Alt+Links/Rechts, Strg +/-/0.
+- `Command::FindInPage` (führt die Desktop-App per `window.find` aus), Suchleiste in `App.tsx`.
+- macOS: nur Strg/Cmd+T/W/L bei Fokus in der Oberfläche.
+- Live geprüft (Linux): Zoom, Suche, neuer Tab, schließen, wiederherstellen. Windows nur übersetzt, nicht ausgeführt.
+- Windows-Code lässt sich ohne Actions prüfen: Rust-Quellen passend zu `rustc -V` klonen (mit Submodul `library/backtrace`), `apt install mingw-w64`, dann `__CARGO_TESTS_ONLY_SRC_ROOT=<quellen>/library RUSTC_BOOTSTRAP=1 cargo check -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu -p andromeda-desktop` (eigenes `CARGO_TARGET_DIR`).
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

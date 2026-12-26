@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { START_PAGE, type Suggestion, type TabDto } from "./bridge/contract";
 import { DownloadsPanel, GamePanel, LibraryPanel, ResourcePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
+import { listen } from "@tauri-apps/api/event";
 import { isTauri, sendCommand } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
@@ -108,28 +109,52 @@ export default function App() {
     setDraftState(text === null || !activeId ? null : { tabId: activeId, text });
   }
 
+  const [findOpen, setFindOpen] = useState(false);
+  const [findText, setFindText] = useState("");
+  const findRef = useRef<HTMLInputElement>(null);
+
+  // Kürzel fängt die Desktop-App nativ ab (auch wenn eine Webseite den Fokus hat) und meldet
+  // hier nur, was die Oberfläche selbst tun muss.
   useEffect(() => {
+    if (!isTauri) return;
+    const unlisten = listen<string>("shortcut", (event) => {
+      if (event.payload === "address") {
+        window.setTimeout(() => {
+          addressRef.current?.focus();
+          addressRef.current?.select();
+        }, 50);
+      } else if (event.payload === "find") {
+        setFindOpen(true);
+        window.setTimeout(() => findRef.current?.select(), 50);
+      } else if (event.payload === "history") {
+        setPanel((current) => (current === "history" ? null : "history"));
+      }
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  // macOS hat noch kein natives Abfangen: dort wirken die Grundkürzel, solange die
+  // Oberfläche den Fokus hat.
+  useEffect(() => {
+    if (!navigator.userAgent.includes("Mac OS")) return;
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey)) return;
-
       const key = event.key.toLowerCase();
-
-      if (key === "t") {
-        event.preventDefault();
-        void send({ type: "createTab", payload: {} });
-      } else if (key === "w" && activeId) {
-        event.preventDefault();
-        void send({ type: "closeTab", payload: { tabId: activeId } });
-      } else if (key === "l") {
-        event.preventDefault();
-        addressRef.current?.focus();
-        addressRef.current?.select();
-      }
+      if (key === "t") void send({ type: "createTab", payload: { url: null } });
+      else if (key === "w" && activeId) void send({ type: "closeTab", payload: { tabId: activeId } });
+      else if (key === "l") addressRef.current?.select();
+      else return;
+      event.preventDefault();
     }
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeId, send]);
+
+  function find(text: string, backwards = false) {
+    if (text) void send({ type: "findInPage", payload: { text, backwards } });
+  }
 
   if (!state || !activeTab) {
     return (
@@ -476,6 +501,38 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          {findOpen && (
+            <form
+              className="find-bar"
+              onSubmit={(event) => {
+                event.preventDefault();
+                find(findText);
+              }}
+            >
+              <input
+                ref={findRef}
+                value={findText}
+                aria-label="Auf der Seite suchen"
+                placeholder="Auf der Seite suchen …"
+                onChange={(event) => setFindText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setFindOpen(false);
+                  if (event.key === "Enter" && event.shiftKey) {
+                    event.preventDefault();
+                    find(findText, true);
+                  }
+                }}
+              />
+              <button type="submit">Weiter</button>
+              <button type="button" onClick={() => find(findText, true)}>
+                Zurück
+              </button>
+              <button type="button" aria-label="Suche schließen" onClick={() => setFindOpen(false)}>
+                ✕
+              </button>
+            </form>
+          )}
 
           {panel && (
             <div className="panel-overlay">
