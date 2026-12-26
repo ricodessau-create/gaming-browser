@@ -276,6 +276,14 @@ fn extended_list() -> &'static HashSet<&'static str> {
     })
 }
 
+/// Bekannter Tracker oder eine Unterdomain davon.
+fn is_tracker(host: &str) -> bool {
+    TRACKER_HOSTS.iter().any(|tracker| {
+        host.strip_suffix(tracker)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    })
+}
+
 /// Fertige Regeln mit stabiler Kennung. Das Erzeugen ist teuer, daher zwischengespeichert.
 pub type PageRules = (String, Arc<str>);
 
@@ -478,7 +486,7 @@ impl ContentBlocker {
                     extended_list()
                         .iter()
                         .copied()
-                        .filter(|host| !self.blocked_hosts.contains(*host)),
+                        .filter(|host| !self.blocked_hosts.contains(*host) && !is_tracker(host)),
                 );
             }
             hosts.sort_unstable();
@@ -558,6 +566,9 @@ impl ContentBlocker {
         };
         if !self.shields_active(page_host) {
             return false;
+        }
+        if is_tracker(host) {
+            return settings.tracker_blocking_enabled;
         }
         let mut candidate = host;
         loop {
@@ -728,13 +739,13 @@ mod tests {
             ..PrivacySettings::default()
         };
         let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
-        assert!(rules.1.contains("doubleclick") && !rules.1.contains("hotjar"));
+        assert!(rules.1.contains("doubleclick") && !rules.1.contains("hotjar\\\\.com"));
         assert!(rules.1.contains("block-cookies") && rules.1.contains("third-party"));
 
         settings.ad_blocking_enabled = false;
         settings.tracker_blocking_enabled = true;
         let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
-        assert!(!rules.1.contains("doubleclick") && rules.1.contains("hotjar"));
+        assert!(!rules.1.contains("doubleclick") && rules.1.contains("hotjar\\\\.com"));
 
         settings.images_enabled = false;
         assert!(
@@ -851,7 +862,7 @@ mod tests {
         let filter = parsed
             .iter()
             .map(|rule| rule["trigger"]["url-filter"].as_str().unwrap())
-            .find(|f| f.contains("hotjar"))
+            .find(|f| f.contains("hotjar\\.com"))
             .unwrap();
         // Der Ausdruck muss als gültiges JSON-String-Escape ankommen: ein Backslash vor dem Punkt.
         assert!(filter.contains("hotjar\\.com"), "{filter}");
