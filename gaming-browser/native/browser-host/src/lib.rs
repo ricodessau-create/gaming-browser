@@ -154,7 +154,7 @@ impl Host {
     }
 
     /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen der Seite `url`.
-    pub fn webkit_rules(&self, url: &Url) -> Option<String> {
+    pub fn webkit_rules(&self, url: &Url) -> Option<network_engine::PageRules> {
         self.blocker
             .page_rules(url.host_str(), &self.privacy_policy.settings_for(url))
     }

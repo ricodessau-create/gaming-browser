@@ -5,7 +5,8 @@
 //! - HTTPS-Upgrade
 //! - Shields: Werbe- und Tracker-Blocker mit Filterlisten (Brave)
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -264,8 +265,34 @@ const BUILT_IN_BLOCKLIST: &[&str] = &[
     "mixpanel.com",
 ];
 
+/// Große Werbe-/Schadseiten-Liste (StevenBlack/hosts, MIT-Lizenz, siehe `lists/`).
+/// Sie zählt als Werbeblocker und wird nur einmal eingelesen.
+fn extended_list() -> &'static HashSet<&'static str> {
+    static LIST: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    LIST.get_or_init(|| {
+        include_str!("../lists/stevenblack-hosts.txt")
+            .lines()
+            .collect()
+    })
+}
+
+/// Fertige Regeln mit stabiler Kennung. Das Erzeugen ist teuer, daher zwischengespeichert.
+pub type PageRules = (String, Arc<str>);
+
+/// Alles, wovon die Regeln abhängen (Stufe aktiv/strikt, vier Schalter, Listengröße).
+type RulesKey = ([bool; 7], usize);
+
+fn rules_id(json: &str) -> String {
+    // FNV-1a: gleiche Regeln teilen sich eine gespeicherte Filterdatei.
+    let hash = json.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("shields-{hash:016x}")
+}
+
 #[derive(Debug, Clone)]
 pub struct ContentBlocker {
+    rules_cache: Arc<Mutex<HashMap<RulesKey, Option<PageRules>>>>,
     level: ShieldsLevel,
     blocked_hosts: HashSet<String>,
     /// Seiten, auf denen Shields ausgeschaltet sind.
@@ -276,6 +303,7 @@ pub struct ContentBlocker {
 impl Default for ContentBlocker {
     fn default() -> Self {
         Self {
+            rules_cache: Arc::default(),
             level: ShieldsLevel::default(),
             blocked_hosts: BUILT_IN_BLOCKLIST
                 .iter()
@@ -390,11 +418,6 @@ impl ContentBlocker {
         verdict
     }
 
-    /// Content-Blocker-Regeln nur aus Shields (ohne Datenschutz-Schalter).
-    pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
-        self.page_rules(first_party_host, &PrivacySettings::unrestricted_content())
-    }
-
     /// Ob Shields (Stufe und Seiten-Schalter) für diese Website aktiv sind.
     pub fn shields_active(&self, first_party_host: Option<&str>) -> bool {
         self.level != ShieldsLevel::Off
@@ -407,22 +430,58 @@ impl ContentBlocker {
         &self,
         first_party_host: Option<&str>,
         settings: &PrivacySettings,
+    ) -> Option<PageRules> {
+        let key = (
+            [
+                self.shields_active(first_party_host),
+                self.level == ShieldsLevel::Strict,
+                settings.ad_blocking_enabled,
+                settings.tracker_blocking_enabled,
+                settings.cookies_enabled,
+                settings.third_party_cookies_enabled,
+                settings.images_enabled,
+            ],
+            self.blocked_hosts.len(),
+        );
+        let mut cache = self.rules_cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache
+            .entry(key)
+            .or_insert_with(|| {
+                self.build_rules(first_party_host, settings)
+                    .map(|json| (rules_id(&json), json.into()))
+            })
+            .clone()
+    }
+
+    fn build_rules(
+        &self,
+        first_party_host: Option<&str>,
+        settings: &PrivacySettings,
     ) -> Option<String> {
         let mut rules: Vec<serde_json::Value> = Vec::new();
 
         if self.shields_active(first_party_host) {
-            let mut hosts: Vec<&String> = self
+            let mut hosts: Vec<&str> = self
                 .blocked_hosts
                 .iter()
+                .map(String::as_str)
                 .filter(|host| {
-                    if TRACKER_HOSTS.contains(&host.as_str()) {
+                    if TRACKER_HOSTS.contains(host) {
                         settings.tracker_blocking_enabled
                     } else {
                         settings.ad_blocking_enabled
                     }
                 })
                 .collect();
-            hosts.sort();
+            if settings.ad_blocking_enabled {
+                hosts.extend(
+                    extended_list()
+                        .iter()
+                        .copied()
+                        .filter(|host| !self.blocked_hosts.contains(*host)),
+                );
+            }
+            hosts.sort_unstable();
 
             rules.extend(hosts.into_iter().map(|host| {
                 serde_json::json!({
@@ -509,6 +568,9 @@ impl ContentBlocker {
                     settings.ad_blocking_enabled
                 };
             }
+            if settings.ad_blocking_enabled && extended_list().contains(candidate) {
+                return true;
+            }
             match candidate.split_once('.') {
                 Some((_, rest)) if rest.contains('.') => candidate = rest,
                 _ => break,
@@ -523,7 +585,7 @@ impl ContentBlocker {
         let mut candidate = host;
 
         loop {
-            if self.blocked_hosts.contains(candidate) {
+            if self.blocked_hosts.contains(candidate) || extended_list().contains(candidate) {
                 return true;
             }
             match candidate.split_once('.') {
@@ -583,6 +645,33 @@ pub fn registrable_domain(host: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn extended_list_blocks_and_rules_are_cached() {
+        assert!(extended_list().len() > 40_000);
+        let blocker = ContentBlocker::default();
+        let settings = PrivacySettings::default();
+        let first = blocker.page_rules(Some("example.org"), &settings).unwrap();
+        let again = blocker.page_rules(Some("other.test"), &settings).unwrap();
+        assert!(Arc::ptr_eq(&first.1, &again.1) && first.0 == again.0);
+        let url = |value: &str| Url::parse(value).unwrap();
+        let listed = extended_list().iter().next().unwrap();
+        let request = url(&format!("https://sub.{listed}/x"));
+        assert!(blocker.blocks_subresource(None, &request, false, true, &settings));
+        let off = PrivacySettings {
+            ad_blocking_enabled: false,
+            ..settings
+        };
+        assert!(!blocker.blocks_subresource(None, &request, false, true, &off));
+        let github = url("https://github.com/x.js");
+        assert!(!blocker.blocks_subresource(
+            None,
+            &github,
+            false,
+            true,
+            &PrivacySettings::default()
+        ));
+    }
+
+    #[test]
     fn subresource_decision_matches_switches() {
         let url = |value: &str| Url::parse(value).unwrap();
         let mut blocker = ContentBlocker::default();
@@ -639,19 +728,20 @@ mod tests {
             ..PrivacySettings::default()
         };
         let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
-        assert!(rules.contains("doubleclick") && !rules.contains("hotjar"));
-        assert!(rules.contains("block-cookies") && rules.contains("third-party"));
+        assert!(rules.1.contains("doubleclick") && !rules.1.contains("hotjar"));
+        assert!(rules.1.contains("block-cookies") && rules.1.contains("third-party"));
 
         settings.ad_blocking_enabled = false;
         settings.tracker_blocking_enabled = true;
         let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
-        assert!(!rules.contains("doubleclick") && rules.contains("hotjar"));
+        assert!(!rules.1.contains("doubleclick") && rules.1.contains("hotjar"));
 
         settings.images_enabled = false;
         assert!(
             blocker
                 .page_rules(Some("example.org"), &settings)
                 .unwrap()
+                .1
                 .contains("svg-document")
         );
         let open = PrivacySettings::unrestricted_content();
@@ -661,6 +751,7 @@ mod tests {
         assert!(
             off.page_rules(Some("example.org"), &PrivacySettings::default())
                 .unwrap()
+                .1
                 .contains("block-cookies")
         );
     }
@@ -669,31 +760,50 @@ mod tests {
     fn webkit_rules_follow_level_and_site_toggle() {
         let mut blocker = ContentBlocker::default();
         let rules = blocker
-            .webkit_rules(Some("poki.com"))
+            .page_rules(Some("poki.com"), &PrivacySettings::unrestricted_content())
             .expect("standard has rules");
-        let parsed: Vec<serde_json::Value> = serde_json::from_str(&rules).unwrap();
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&rules.1).unwrap();
         assert!(parsed.len() >= 10);
-        assert!(rules.contains("doubleclick"));
-        assert!(!rules.contains("third-party"));
+        assert!(rules.1.contains("doubleclick"));
+        assert!(!rules.1.contains("third-party"));
 
         blocker.set_level(ShieldsLevel::Strict);
-        let strict = blocker.webkit_rules(Some("poki.com")).unwrap();
-        assert!(strict.contains("third-party"));
+        let strict = blocker
+            .page_rules(Some("poki.com"), &PrivacySettings::unrestricted_content())
+            .unwrap();
+        assert!(strict.1.contains("third-party"));
 
         blocker.set_site_enabled("poki.com", false);
-        assert!(blocker.webkit_rules(Some("poki.com")).is_none());
-        assert!(blocker.webkit_rules(Some("other.org")).is_some());
+        assert!(
+            blocker
+                .page_rules(Some("poki.com"), &PrivacySettings::unrestricted_content())
+                .is_none()
+        );
+        assert!(
+            blocker
+                .page_rules(Some("other.org"), &PrivacySettings::unrestricted_content())
+                .is_some()
+        );
 
         blocker.set_level(ShieldsLevel::Off);
-        assert!(blocker.webkit_rules(Some("other.org")).is_none());
+        assert!(
+            blocker
+                .page_rules(Some("other.org"), &PrivacySettings::unrestricted_content())
+                .is_none()
+        );
     }
 
     #[test]
     fn webkit_rules_keep_first_party_documents_and_limit_strict_third_party_blocking() {
         let mut blocker = ContentBlocker::default();
 
-        let standard: Vec<serde_json::Value> =
-            serde_json::from_str(&blocker.webkit_rules(None).unwrap()).unwrap();
+        let standard: Vec<serde_json::Value> = serde_json::from_str(
+            &blocker
+                .page_rules(None, &PrivacySettings::unrestricted_content())
+                .unwrap()
+                .1,
+        )
+        .unwrap();
         assert!(standard.iter().all(|rule| {
             rule["trigger"]["resource-type"]
                 .as_array()
@@ -701,8 +811,13 @@ mod tests {
         }));
 
         blocker.set_level(ShieldsLevel::Strict);
-        let strict: Vec<serde_json::Value> =
-            serde_json::from_str(&blocker.webkit_rules(None).unwrap()).unwrap();
+        let strict: Vec<serde_json::Value> = serde_json::from_str(
+            &blocker
+                .page_rules(None, &PrivacySettings::unrestricted_content())
+                .unwrap()
+                .1,
+        )
+        .unwrap();
 
         let third_party = strict
             .iter()
@@ -728,7 +843,10 @@ mod tests {
     #[test]
     fn webkit_rule_regex_matches_host_and_subdomains_only() {
         let blocker = ContentBlocker::default();
-        let rules = blocker.webkit_rules(None).unwrap();
+        let rules = blocker
+            .page_rules(None, &PrivacySettings::unrestricted_content())
+            .unwrap()
+            .1;
         let parsed: Vec<serde_json::Value> = serde_json::from_str(&rules).unwrap();
         let filter = parsed
             .iter()

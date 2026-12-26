@@ -73,6 +73,13 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 
 **Actions-Minuten sparen (26.12.2026):** Installer nur manuell, macOS-CI nur manuell, keine Doppelläufe mehr. Vor Releases die CI einmal manuell starten.
 
+## Schritt 36 – Große Sperrliste (26.12.2026)
+
+- [x] StevenBlack/hosts (MIT, `crates/network-engine/lists/`, ~49.000 Domains) zählt zum Werbeblocker; Regeln werden zwischengespeichert, übersetzte WebKit-Filter von der Platte geladen. Erster Start mit neuer Regelkombination ~3–5 s langsamer (Debug, Linux), danach sofort.
+- [x] Lokal unter Linux geprüft (Tests, Smoke-Test). Windows ungeprüft, da Actions-Kontingent bis 01.01.2027 leer.
+- [ ] Liste automatisch aktualisieren; EasyList/EasyPrivacy, kosmetische Filter.
+- [ ] Als Nächstes: RAM-Limiter + Ressourcenmonitor (wie Opera GX).
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
