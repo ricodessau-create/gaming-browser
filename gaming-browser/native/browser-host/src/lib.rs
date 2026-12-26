@@ -159,6 +159,22 @@ impl Host {
             .page_rules(url.host_str(), &self.privacy_policy.settings_for(url))
     }
 
+    /// Ob eine Unterressource der Seite `page` gesperrt wird (Windows-Filter).
+    pub fn blocks_subresource(
+        &self,
+        page: Option<&Url>,
+        request: &Url,
+        is_image: bool,
+        is_script: bool,
+    ) -> bool {
+        let settings = page.map_or_else(
+            || self.privacy_policy.global.clone(),
+            |page| self.privacy_policy.settings_for(page),
+        );
+        self.blocker
+            .blocks_subresource(page, request, is_image, is_script, &settings)
+    }
+
     /// „Strikt“ und Shields für diese Seite aktiv: nie ungefiltert laden.
     pub fn shields_fail_closed_for(&self, url: &Url) -> bool {
         self.shields_fail_closed() && self.blocker.shields_active(url.host_str())
@@ -618,6 +634,12 @@ impl Host {
 fn unavailable_privacy() -> &'static [&'static str] {
     if cfg!(target_os = "linux") {
         &["automaticDownloadsEnabled", "youtubeFilteringEnabled"]
+    } else if cfg!(windows) {
+        &[
+            "automaticDownloadsEnabled",
+            "youtubeFilteringEnabled",
+            "thirdPartyCookiesEnabled",
+        ]
     } else {
         &[
             "automaticDownloadsEnabled",

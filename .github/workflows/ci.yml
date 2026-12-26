@@ -46,7 +46,9 @@ jobs:
             librsvg2-dev \
             libssl-dev \
             libwebkit2gtk-4.1-dev \
-            patchelf
+            patchelf \
+            xvfb \
+            dbus-x11
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -113,6 +115,27 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: gaming-browser
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Echte App starten: Kommt der Tracker beim Server an?
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        working-directory: gaming-browser
+        run: |
+          echo "127.0.0.1 hotjar.com" | sudo tee -a /etc/hosts
+          cargo build -p andromeda-desktop --locked
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+          WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            xvfb-run -a dbus-run-session python3 scripts/smoke.py target/debug/andromeda
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        working-directory: gaming-browser
+        shell: pwsh
+        run: |
+          Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 hotjar.com"
+          cargo build -p andromeda-desktop --locked
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python scripts/smoke.py target/debug/andromeda.exe
 
   frontend:
     name: Frontend

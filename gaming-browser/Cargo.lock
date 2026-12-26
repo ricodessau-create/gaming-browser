@@ -4524,6 +4524,8 @@ version = "0.1.0"
 dependencies = [
  "webkit2gtk",
  "webkit2gtk-sys",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

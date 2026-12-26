@@ -352,7 +352,7 @@ fn create_page(
     // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
     // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
     let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed_for(&url);
-    let defer_load = cfg!(target_os = "linux") || fail_closed;
+    let defer_load = cfg!(any(target_os = "linux", windows)) || fail_closed;
     let initial = if defer_load {
         Url::parse("about:blank").expect("gültige URL")
     } else {
@@ -833,6 +833,23 @@ pub fn run() {
                 size,
             )?;
 
+            // Nur Debug-Builds: Startadresse für den automatischen Test (scripts/smoke.py).
+            if cfg!(debug_assertions) {
+                if let Ok(url) = std::env::var("ANDROMEDA_START_URL") {
+                    let handle = app.handle().clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_secs(3));
+                        let tab = match apply(&handle, Command::GetState) {
+                            Response::State(state) => state.active_tab_id,
+                            _ => None,
+                        };
+                        if let Some(tab_id) = tab {
+                            apply(&handle, Command::Navigate { tab_id, input: url });
+                        }
+                    });
+                }
+            }
+
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -938,8 +955,65 @@ fn install_shields(
     }
 }
 
-/// Windows/macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
-#[cfg(not(target_os = "linux"))]
+/// Windows: Filter einmal je Webview anhängen; er fragt den Host bei jeder Anfrage neu,
+/// deshalb genügt bei geänderten Regeln ein Neuladen.
+#[cfg(windows)]
+fn install_shields(
+    app: &AppHandle,
+    webview: &Webview,
+    _rules: Option<(String, String)>,
+    then_load: Option<Url>,
+    reload: bool,
+    fail_closed: bool,
+) {
+    if reload {
+        let _ = webview.reload();
+        return;
+    }
+    let filter_app = app.clone();
+    let after = webview.clone();
+    let fallback = then_load.clone();
+    let result = webview.with_webview(move |platform| {
+        let block = move |request: &webkit_filter::Request| {
+            let Ok(url) = Url::parse(&request.url) else {
+                return false;
+            };
+            let page = Url::parse(&request.page).ok();
+            // `try_lock`: dieser Aufruf kommt im Hauptthread und darf nie hängen.
+            let state = filter_app.state::<AppState>();
+            match state.host.try_lock() {
+                Ok(host) => host.blocks_subresource(
+                    page.as_ref(),
+                    &url,
+                    request.kind == webkit_filter::RequestKind::Image,
+                    request.kind == webkit_filter::RequestKind::Script,
+                ),
+                Err(_) => fail_closed,
+            }
+        };
+        let installed =
+            webkit_filter::install(&platform.controller(), &platform.environment(), block);
+        if let Err(error) = &installed {
+            eprintln!("Shields konnten nicht installiert werden: {error}");
+        }
+        if let Some(url) = then_load {
+            if installed.is_ok() || !fail_closed {
+                // Außerhalb des WebView2-Rückrufs navigieren.
+                thread::spawn(move || {
+                    let _ = after.navigate(url);
+                });
+            }
+        }
+    });
+    if result.is_err() && !fail_closed {
+        if let Some(url) = fallback {
+            let _ = webview.navigate(url);
+        }
+    }
+}
+
+/// macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
+#[cfg(not(any(target_os = "linux", windows)))]
 fn install_shields(
     _app: &AppHandle,
     _webview: &Webview,
