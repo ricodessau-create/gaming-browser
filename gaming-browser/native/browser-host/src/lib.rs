@@ -39,6 +39,7 @@ pub struct Host {
     downloads: Vec<DownloadDto>,
     /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
     key: Option<secure_store::Key>,
+    blocklist_path: Option<PathBuf>,
 }
 
 impl Host {
@@ -75,6 +76,16 @@ impl Host {
         let ram_limit_path = privacy_path
             .as_ref()
             .map(|path| path.with_file_name("ramlimit"));
+        // Zuletzt heruntergeladene Sperrliste; fehlt sie, gilt die eingebaute.
+        let blocklist_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("blocklist.txt"));
+        if let Some(text) = blocklist_path
+            .as_ref()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+        {
+            let _ = network_engine::install_blocklist(&text);
+        }
         let privacy_policy = privacy_path
             .as_deref()
             .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
@@ -96,6 +107,7 @@ impl Host {
                 .and_then(|path| std::fs::read_to_string(path).ok())
                 .and_then(|text| text.trim().parse().ok()),
             ram_limit_path,
+            blocklist_path,
             privacy_policy,
             library_revision: 0,
             downloads: Vec::new(),
@@ -152,6 +164,36 @@ impl Host {
     }
 
     /// Meldet das Ende eines Downloads (`file_name` ist der endgültige Name, falls bekannt).
+    /// Ob die Sperrliste neu geladen werden sollte: nur bei eingeschaltetem Werbeblocker und
+    /// wenn die letzte Fassung fehlt oder älter als `max_age` ist.
+    pub fn blocklist_outdated(&self, max_age: std::time::Duration) -> bool {
+        let Some(path) = &self.blocklist_path else {
+            return false;
+        };
+        self.privacy_policy.global.ad_blocking_enabled
+            && std::fs::metadata(path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_none_or(|age| age > max_age)
+    }
+
+    /// Übernimmt eine heruntergeladene Sperrliste und speichert sie. `false` = unbrauchbar.
+    pub fn update_blocklist(&mut self, text: &str) -> bool {
+        let Some(list) = network_engine::install_blocklist(text) else {
+            return false;
+        };
+        if let Some(path) = &self.blocklist_path {
+            let temporary = path.with_extension("tmp");
+            if let Err(error) =
+                std::fs::write(&temporary, list).and_then(|()| std::fs::rename(&temporary, path))
+            {
+                eprintln!("Sperrliste konnte nicht gespeichert werden: {error}");
+            }
+        }
+        true
+    }
+
     /// Fortschritt eines laufenden Downloads.
     pub fn download_progress(&mut self, id: &str, received: u64, total: Option<u64>) {
         if let Some(entry) = self
@@ -665,6 +707,7 @@ impl Host {
             shields_level: shields_to_dto(self.blocker.level()),
             search_engine: search_engine_to_dto(self.search_engine),
             blocked_count: self.blocker.blocked_count(),
+            blocklist_entries: network_engine::blocklist_len() as u64,
             private_mode: self.private_mode,
             ram_limit_mb: self.ram_limit_mb,
             memory_mb: None,

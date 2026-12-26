@@ -6,7 +6,7 @@
 //! - Shields: Werbe- und Tracker-Blocker mit Filterlisten (Brave)
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -265,15 +265,95 @@ const BUILT_IN_BLOCKLIST: &[&str] = &[
     "mixpanel.com",
 ];
 
-/// Große Werbe-/Schadseiten-Liste (StevenBlack/hosts, MIT-Lizenz, siehe `lists/`).
-/// Sie zählt als Werbeblocker und wird nur einmal eingelesen.
-fn extended_list() -> &'static HashSet<&'static str> {
-    static LIST: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    LIST.get_or_init(|| {
-        include_str!("../lists/stevenblack-hosts.txt")
-            .lines()
-            .collect()
-    })
+/// Quelle der großen Liste (StevenBlack/hosts, MIT-Lizenz, siehe `lists/`).
+pub const BLOCKLIST_URL: &str = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+/// Obergrenze für die heruntergeladene Datei.
+pub const BLOCKLIST_MAX_BYTES: u64 = 15 * 1024 * 1024;
+const BLOCKLIST_MIN_HOSTS: usize = 10_000;
+const BLOCKLIST_MAX_HOSTS: usize = 150_000;
+
+/// Heruntergeladene Liste (ersetzt die eingebaute) samt Zähler für den Regel-Zwischenspeicher.
+static UPDATED_LIST: RwLock<(u64, Option<Arc<HashSet<String>>>)> = RwLock::new((0, None));
+
+/// Große Werbe-/Schadseiten-Liste. Sie zählt als Werbeblocker.
+fn extended_list() -> Arc<HashSet<String>> {
+    static BUILT_IN: OnceLock<Arc<HashSet<String>>> = OnceLock::new();
+    if let Some(updated) = &UPDATED_LIST.read().unwrap_or_else(|e| e.into_inner()).1 {
+        return updated.clone();
+    }
+    BUILT_IN
+        .get_or_init(|| {
+            Arc::new(
+                include_str!("../lists/stevenblack-hosts.txt")
+                    .lines()
+                    .map(str::to_string)
+                    .collect(),
+            )
+        })
+        .clone()
+}
+
+fn list_generation() -> u64 {
+    UPDATED_LIST.read().unwrap_or_else(|e| e.into_inner()).0
+}
+
+/// Anzahl der Domains in der gerade benutzten großen Liste.
+pub fn blocklist_len() -> usize {
+    extended_list().len()
+}
+
+/// Liest eine hosts-Datei (`0.0.0.0 domain`) oder eine Domain je Zeile. Nur schlichte
+/// Domainnamen werden übernommen, weil sie später in Filterregeln landen.
+fn parse_hosts(text: &str) -> HashSet<String> {
+    text.lines()
+        .filter_map(|line| {
+            let mut words = line.split('#').next()?.split_whitespace();
+            let first = words.next()?;
+            let host = match first {
+                "0.0.0.0" | "127.0.0.1" => words.next()?,
+                _ if words.next().is_none() => first,
+                _ => return None,
+            };
+            let host = host.to_ascii_lowercase();
+            let plain = host.contains('.')
+                && host != "0.0.0.0"
+                && !host.ends_with(".localdomain")
+                && host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+            plain.then_some(host)
+        })
+        .collect()
+}
+
+/// Entfernt Unterdomains, deren übergeordnete Domain selbst gesperrt ist: Die Regeln gelten
+/// ohnehin für Unterdomains, und jede Regel weniger verkürzt den Start.
+fn without_covered(hosts: HashSet<String>) -> HashSet<String> {
+    let covered = |host: &str| {
+        host.match_indices('.')
+            .map(|(index, _)| &host[index + 1..])
+            .any(|parent| parent.contains('.') && hosts.contains(parent))
+    };
+    hosts
+        .iter()
+        .filter(|host| !covered(host))
+        .cloned()
+        .collect()
+}
+
+/// Ersetzt die große Liste. Zu kleine oder zu große Dateien (kaputt, falsche Seite) werden
+/// abgelehnt und die bisherige Liste bleibt.
+pub fn install_blocklist(text: &str) -> Option<String> {
+    let hosts = without_covered(parse_hosts(text));
+    if !(BLOCKLIST_MIN_HOSTS..=BLOCKLIST_MAX_HOSTS).contains(&hosts.len()) {
+        return None;
+    }
+    let mut sorted: Vec<&str> = hosts.iter().map(String::as_str).collect();
+    sorted.sort_unstable();
+    let normalized = sorted.join("\n");
+    let mut updated = UPDATED_LIST.write().unwrap_or_else(|e| e.into_inner());
+    *updated = (updated.0 + 1, Some(Arc::new(hosts)));
+    Some(normalized)
 }
 
 /// Bekannter Tracker oder eine Unterdomain davon.
@@ -288,7 +368,7 @@ fn is_tracker(host: &str) -> bool {
 pub type PageRules = (String, Arc<str>);
 
 /// Alles, wovon die Regeln abhängen (Stufe aktiv/strikt, vier Schalter, Listengröße).
-type RulesKey = ([bool; 7], usize);
+type RulesKey = ([bool; 7], usize, u64);
 
 fn rules_id(json: &str) -> String {
     // FNV-1a: gleiche Regeln teilen sich eine gespeicherte Filterdatei.
@@ -450,6 +530,7 @@ impl ContentBlocker {
                 settings.images_enabled,
             ],
             self.blocked_hosts.len(),
+            list_generation(),
         );
         let mut cache = self.rules_cache.lock().unwrap_or_else(|e| e.into_inner());
         cache
@@ -469,6 +550,7 @@ impl ContentBlocker {
         let mut rules: Vec<serde_json::Value> = Vec::new();
 
         if self.shields_active(first_party_host) {
+            let large = extended_list();
             let mut hosts: Vec<&str> = self
                 .blocked_hosts
                 .iter()
@@ -483,9 +565,9 @@ impl ContentBlocker {
                 .collect();
             if settings.ad_blocking_enabled {
                 hosts.extend(
-                    extended_list()
+                    large
                         .iter()
-                        .copied()
+                        .map(String::as_str)
                         .filter(|host| !self.blocked_hosts.contains(*host) && !is_tracker(host)),
                 );
             }
@@ -664,7 +746,8 @@ mod tests {
         let again = blocker.page_rules(Some("other.test"), &settings).unwrap();
         assert!(Arc::ptr_eq(&first.1, &again.1) && first.0 == again.0);
         let url = |value: &str| Url::parse(value).unwrap();
-        let listed = extended_list().iter().next().unwrap();
+        let list = extended_list();
+        let listed = list.iter().next().unwrap();
         let request = url(&format!("https://sub.{listed}/x"));
         assert!(blocker.blocks_subresource(None, &request, false, true, &settings));
         let off = PrivacySettings {
@@ -1091,5 +1174,21 @@ mod tests {
         assert_eq!(registrable_domain("www.example.com"), "example.com");
         assert_eq!(registrable_domain("shop.example.co.uk"), "example.co.uk");
         assert_eq!(registrable_domain("example.com"), "example.com");
+    }
+
+    #[test]
+    fn hosts_files_are_parsed_and_implausible_lists_rejected() {
+        let hosts = parse_hosts(
+            "# Kommentar\n127.0.0.1 localhost\n0.0.0.0 0.0.0.0\n0.0.0.0 Ads.Example.com # x\n\
+             tracker.example.net\n0.0.0.0 böse\"}.com\n<html> <body>",
+        );
+        assert_eq!(hosts.len(), 2);
+        assert!(hosts.contains("ads.example.com"));
+        assert!(hosts.contains("tracker.example.net"));
+        assert!(install_blocklist("0.0.0.0 a.example").is_none());
+
+        let pruned = without_covered(parse_hosts("example.com\nads.example.com\na.b.example.org"));
+        assert_eq!(pruned.len(), 2);
+        assert!(!pruned.contains("ads.example.com"));
     }
 }

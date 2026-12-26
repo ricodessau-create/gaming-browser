@@ -111,6 +111,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Live geprüft (Linux): Fortschrittsbalken, Abbrechen, keine Teildatei übrig. Windows nur übersetzt, nicht ausgeführt. macOS: nicht vorhanden.
 - Offen: zwei gleichzeitige Downloads derselben Adresse werden nur der Reihe nach zugeordnet.
 
+## Schritt 42 – Sperrliste aktualisiert sich selbst (26.12.2026)
+
+- `native/desktop/src/updates.rs` lädt wöchentlich die StevenBlack-Liste (HTTPS, nur bei aktivem Werbeblocker), `Host::update_blocklist` prüft (10.000–150.000 Domains, nur schlichte Namen) und speichert `blocklist.txt`; ohne Netz gilt die alte/eingebaute Liste.
+- Von Unterdomains abgedeckte Einträge werden entfernt, sonst startet Linux rund 1,5 s langsamer.
+- Live geprüft (Linux): echter Download. Windows nur übersetzt.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 mod memory;
 mod shortcuts;
 mod transfers;
+mod updates;
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
@@ -1084,6 +1085,7 @@ pub fn run() {
                 pages: Mutex::new(Pages::default()),
                 serial: Mutex::new(()),
             });
+            updates::start(app.handle());
 
             // Hintergrund-Tabs schlafen lassen (Debug-Builds: Zeit per Umgebungsvariable testbar).
             let sleep_limit = if cfg!(debug_assertions) {

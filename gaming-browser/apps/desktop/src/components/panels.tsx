@@ -47,6 +47,10 @@ export function ShieldsPanel({ state, send }: PanelProps) {
         ))}
       </div>
       <p className="panel-help">{LEVEL_HELP[state.shieldsLevel]}</p>
+      <small>
+        Sperrliste: {state.blocklistEntries.toLocaleString("de-DE")} Domains, wird wöchentlich
+        aktualisiert.
+      </small>
 
       {state.activeHost !== null && siteEnabled !== null && (
         <label className="panel-row">

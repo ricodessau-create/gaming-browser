@@ -232,6 +232,8 @@ pub struct StateDto {
     pub shields_level: ShieldsLevelDto,
     pub search_engine: SearchEngineDto,
     pub blocked_count: u64,
+    /// Domains in der großen Sperrliste.
+    pub blocklist_entries: u64,
     pub private_mode: bool,
     /// Ob die Seite des aktiven Tabs ein Lesezeichen ist.
     pub active_bookmarked: bool,
