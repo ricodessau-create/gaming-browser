@@ -57,7 +57,7 @@ IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
 1. **Shields und Datenschutz-Schalter wirken unter Linux und Windows**; unter macOS fehlt noch der
    Netzfilter. Ohne Wirkung sind überall „Automatische Downloads“ und „YouTube-Filter“, unter Windows
    zusätzlich „Drittanbieter-Cookies“ (in den Einstellungen gesperrt). Der „blockiert“-Zähler bleibt 0.
-   Sperrliste: rund 49.000 Adressen aus [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT).
+   Sperrliste: rund 49.000 Adressen aus [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT), wird wöchentlich automatisch aktualisiert.
    **Installer:** GitHub → Actions → „Andromeda Installer“ → letzter Lauf → Artifacts (unsigniert).
    **RAM-Limiter und Ressourcenmonitor** sind da (Windows ungeprüft, macOS ohne Messung).
 2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,

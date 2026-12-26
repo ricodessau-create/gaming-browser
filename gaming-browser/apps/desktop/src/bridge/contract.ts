@@ -80,6 +80,7 @@ export type StateDto = {
   shieldsLevel: ShieldsLevel;
   searchEngine: SearchEngine;
   blockedCount: number;
+  blocklistEntries: number;
   privateMode: boolean;
   activeBookmarked: boolean;
   libraryRevision: number;
