@@ -139,6 +139,8 @@ const SLEEP_AFTER: Duration = Duration::from_secs(10 * 60);
 struct AppState {
     /// Zuletzt gemessener Speicherverbrauch in MB (0 = unbekannt).
     memory_mb: AtomicU64,
+    /// Blockierte Anfragen der geladenen Seite je Webview (nur Windows zählbar).
+    blocked: Mutex<HashMap<String, u32>>,
     host: Mutex<Host>,
     pages: Mutex<Pages>,
     /// Sorgt dafür, dass immer nur ein Befehl samt Abgleich läuft.
@@ -490,6 +492,15 @@ fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
         tab.is_sleeping = pages.sleeping.contains(&tab.id);
     }
     snapshot.memory_mb = Some(state.memory_mb.load(Ordering::Relaxed)).filter(|mb| *mb > 0);
+    // Nur der Windows-Filter sieht jede Anfrage; WebKit meldet seine Sperren nicht.
+    snapshot.page_blocked = snapshot
+        .active_tab_id
+        .as_ref()
+        .filter(|_| cfg!(windows) && snapshot.active_host.is_some())
+        .map(|id| {
+            let blocked = lock(&state.blocked);
+            blocked.get(&page_label(id)).copied().unwrap_or(0)
+        });
 }
 
 /// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus dürfen dort nicht laufen
@@ -662,11 +673,12 @@ fn create_page(
             let profile = profile.clone();
             move |url| allow_navigation(&nav_app, &nav_tab, &profile, url)
         })
-        .on_page_load(move |_webview, payload| {
+        .on_page_load(move |webview, payload| {
             if payload.url().scheme() == "about" {
                 return;
             }
             if matches!(payload.event(), PageLoadEvent::Started) {
+                lock(&load_app.state::<AppState>().blocked).remove(webview.label());
                 page_committed(&load_app, load_tab.clone(), payload.url().to_string());
             } else {
                 apply_later(
@@ -1149,6 +1161,7 @@ pub fn run() {
             app.manage(AppState {
                 pending_downloads: Mutex::new(HashMap::new()),
                 memory_mb: AtomicU64::new(0),
+                blocked: Mutex::new(HashMap::new()),
                 host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),
                 download_guard: Mutex::new(DownloadGuard::default()),
@@ -1327,6 +1340,7 @@ fn install_shields(
     let filter_app = app.clone();
     let after = webview.clone();
     let fallback = then_load.clone();
+    let label = webview.label().to_string();
     // Vor `with_webview` lesen: im Hauptthread darf der Host nicht gesperrt werden.
     let block_cookies = then_load.as_ref().is_some_and(|url| {
         !page_profile(app, url.as_str())
@@ -1341,15 +1355,22 @@ fn install_shields(
             let page = Url::parse(&request.page).ok();
             // `try_lock`: dieser Aufruf kommt im Hauptthread und darf nie hängen.
             let state = filter_app.state::<AppState>();
-            match state.host.try_lock() {
+            let blocks = match state.host.try_lock() {
                 Ok(host) => host.blocks_subresource(
                     page.as_ref(),
                     &url,
                     request.kind == webkit_filter::RequestKind::Image,
                     request.kind == webkit_filter::RequestKind::Script,
                 ),
-                Err(_) => fail_closed,
+                // Nicht mitzählen: keine Regel, nur vorsorglich gesperrt.
+                Err(_) => return fail_closed,
+            };
+            if blocks {
+                let mut blocked = lock(&state.blocked);
+                let count = blocked.entry(label.clone()).or_default();
+                *count = count.saturating_add(1);
             }
+            blocks
         };
         let installed =
             webkit_filter::install(&platform.controller(), &platform.environment(), block);

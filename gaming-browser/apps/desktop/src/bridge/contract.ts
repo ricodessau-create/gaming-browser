@@ -86,6 +86,8 @@ export type StateDto = {
   shieldsLevel: ShieldsLevel;
   searchEngine: SearchEngine;
   blockedCount: number;
+  /** Auf der aktiven Seite blockiert; null, wo nicht zählbar. */
+  pageBlocked: number | null;
   blocklistEntries: number;
   privateMode: boolean;
   activeBookmarked: boolean;

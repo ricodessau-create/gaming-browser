@@ -156,6 +156,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Die Startparameter `--test-third-party-cookie-phaseout` u. ä. wirkten im Test nicht – nicht verwenden.
 - Offen: Lehnt WebView2 den Befehl ab, steht das nur auf stderr (im Strikt-Modus bleibt die Seite leer); die Oberfläche zeigt es nicht an.
 
+## Schritt 49 – Anzeige: blockiert auf dieser Seite (27.12.2026)
+
+- Unter Windows zählt der Anfragefilter je Webview (`AppState::blocked`), Anzeige in Shields und an der Adressleiste (`StateDto.page_blocked`), Aktualisierung spätestens nach einigen Sekunden.
+- Nicht gezählt: ausgeblendete Werbeflächen; Linux/macOS (WebKit meldet Sperren nicht) zeigen wie bisher die alte Gesamtzahl.
+- **Nie unter Windows ausgeführt.**
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.
