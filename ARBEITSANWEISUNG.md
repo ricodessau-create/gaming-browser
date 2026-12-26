@@ -94,6 +94,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Live geprüft (Linux): Zoom, Suche, neuer Tab, schließen, wiederherstellen. Windows nur übersetzt, nicht ausgeführt.
 - Windows-Code lässt sich ohne Actions prüfen: Rust-Quellen passend zu `rustc -V` klonen (mit Submodul `library/backtrace`), `apt install mingw-w64`, dann `__CARGO_TESTS_ONLY_SRC_ROOT=<quellen>/library RUSTC_BOOTSTRAP=1 cargo check -Zbuild-std=std,panic_abort --target x86_64-pc-windows-gnu -p andromeda-desktop` (eigenes `CARGO_TARGET_DIR`).
 
+## Schritt 39 – Werbeflächen und Cookie-Banner ausblenden (26.12.2026)
+
+- `crates/network-engine/src/cosmetic.js`: feste Selektorliste, per `adoptedStyleSheets` (wirkt trotz strenger CSP), an den Schalter „Werbeblocker“ gebunden. Nur ausblenden, nie zustimmen.
+- Live geprüft (Linux) mit Testseite; nicht gegen echte Seiten geprüft.
+- Achtung beim Prüfen: Exit-Codes nie hinter `| tail` verstecken; vor dem Smoke-Test keinen Server auf Port 8099 laufen lassen.
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
