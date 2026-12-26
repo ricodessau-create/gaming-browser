@@ -24,7 +24,8 @@ pub struct Request {
 mod windows;
 #[cfg(windows)]
 pub use self::windows::{
-    Transfer, install, install_downloads, install_keys, is_playing_audio, set_muted,
+    Transfer, block_third_party_cookies, install, install_downloads, install_keys,
+    is_playing_audio, set_muted,
 };
 
 #[cfg(target_os = "linux")]

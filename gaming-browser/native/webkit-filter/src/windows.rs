@@ -7,7 +7,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
     COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, ICoreWebView2Controller, ICoreWebView2Environment,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, ICoreWebView2, ICoreWebView2Controller,
+    ICoreWebView2Environment,
 };
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -16,8 +17,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
-    DownloadStartingEventHandler, StateChangedEventHandler, WebResourceRequestedEventHandler,
-    take_pwstr,
+    CallDevToolsProtocolMethodCompletedHandler, DownloadStartingEventHandler,
+    StateChangedEventHandler, WebResourceRequestedEventHandler, take_pwstr,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::core::{HSTRING, Interface, PWSTR};
@@ -156,6 +157,49 @@ pub fn is_playing_audio(controller: &ICoreWebView2Controller) -> windows::core::
         core.IsDocumentPlayingAudio(&mut playing)?;
     }
     Ok(playing.as_bool())
+}
+
+/// Sperrt Drittanbieter-Cookies für diese Webview über das DevTools-Protokoll. `done` meldet,
+/// ob WebView2 den Befehl angenommen hat; erst danach sollte die Seite geladen werden.
+pub fn block_third_party_cookies(
+    controller: &ICoreWebView2Controller,
+    done: impl FnOnce(windows::core::Result<()>) + 'static,
+) -> windows::core::Result<()> {
+    // SAFETY: lebendes COM-Objekt im UI-Thread.
+    let core = unsafe { controller.CoreWebView2()? };
+    // Ohne `Network.enable` bleibt die Sperre wirkungslos. Puffer aus: nichts mitschneiden.
+    call_devtools(
+        &core,
+        "Network.enable",
+        r#"{"maxTotalBufferSize":0,"maxResourceBufferSize":0,"maxPostDataSize":0}"#,
+        |_| {},
+    )?;
+    call_devtools(
+        &core,
+        "Network.setCookieControls",
+        r#"{"enableThirdPartyCookieRestriction":true,"disableThirdPartyCookieMetadata":true,"disableThirdPartyCookieHeuristics":true}"#,
+        done,
+    )
+}
+
+fn call_devtools(
+    core: &ICoreWebView2,
+    method: &str,
+    parameters: &str,
+    done: impl FnOnce(windows::core::Result<()>) + 'static,
+) -> windows::core::Result<()> {
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, _| {
+        done(result);
+        Ok(())
+    }));
+    // SAFETY: lebendes COM-Objekt im UI-Thread; die Texte leben bis zum Ende des Aufrufs.
+    unsafe {
+        core.CallDevToolsProtocolMethod(
+            &HSTRING::from(method),
+            &HSTRING::from(parameters),
+            &handler,
+        )
+    }
 }
 
 /// Windows-Tastencode → Name wie in der Kürzeltabelle.
