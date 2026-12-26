@@ -69,6 +69,8 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] `.github/workflows/installer.yml` baut Installer (Windows NSIS, Linux deb/AppImage, macOS dmg) als Actions-Artefakte. Unsigniert: Windows/macOS warnen beim Start. Kein Auto-Update.
 - [ ] macOS: nativer Netzfilter (WKContentRuleList) fehlt weiter.
 
+**Achtung (26.12.2026):** GitHub Actions startet seit dem Merge von PR #18 nicht mehr („account payments have failed or spending limit“). Rico muss das unter Billing prüfen. Letzter vollständig grüner Stand: CI 51945860401, Installer 51945860471 (gleicher Code wie `main`).
+
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
 - Rust: `crates/{browser-core,network-engine,resource-manager,game-engine,session-manager,licensing,ipc-contract}`, `native/browser-host` (Host: `handle(Command)->Response`), `native/desktop` (Tauri 2).
