@@ -162,6 +162,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Nicht gezählt: ausgeblendete Werbeflächen; Linux/macOS (WebKit meldet Sperren nicht) zeigen wie bisher die alte Gesamtzahl.
 - **Nie unter Windows ausgeführt.**
 
+## Schritt 50 – Privatmodus hinterlässt nichts mehr (27.12.2026)
+
+- Fehler: Nach dem Ausschalten blieben private Tabs samt Zurück-Verlauf und private Website-Ausnahmen erhalten und wurden gespeichert.
+- Jetzt stellt der Host beim Verlassen den Stand davor wieder her; private Tabs sind dann zu. Regressionstest `leaving_private_mode_discards_private_tabs_and_policy_changes`.
+- Bewusst behalten: im Privatmodus gesetzte Lesezeichen.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.
