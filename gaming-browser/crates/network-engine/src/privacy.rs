@@ -90,6 +90,9 @@ impl PrivacySettings {
         if self.ad_blocking_enabled {
             script.push_str(&format!("({})();", include_str!("cosmetic.js")));
         }
+        if self.youtube_filtering_enabled {
+            script.push_str(&format!(";({})();", include_str!("youtube.js")));
+        }
         script
     }
 }

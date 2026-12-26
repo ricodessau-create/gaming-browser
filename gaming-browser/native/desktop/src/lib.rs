@@ -67,6 +67,10 @@ struct Pages {
     last_active: HashMap<String, Instant>,
     /// Tab-ID → Zoomfaktor (fehlt = 100 %).
     zoom: HashMap<String, f64>,
+    /// Webview → Beginn ihres letzten Downloads (Schutz vor Download-Salven).
+    last_download: HashMap<String, Instant>,
+    /// Adresse → abgewiesene Downloads, deren Abschlussmeldung zu ignorieren ist.
+    refused: HashMap<String, u32>,
     /// Zuletzt geschlossene Adressen für Strg+Umschalt+T (nie aus dem Privatmodus).
     closed: Vec<String>,
     /// Schlafende Tabs: Webview geschlossen, Adresse bleibt; wird beim Aktivieren neu geladen.
@@ -662,7 +666,7 @@ fn create_page(
 
     // Downloads: nur Webadressen, bereinigter Dateiname, nie überschreiben, nie automatisch öffnen.
     let mut builder =
-        builder.on_download(move |_webview, event| handle_download(&download_app, event));
+        builder.on_download(move |webview, event| handle_download(&download_app, &webview, event));
     let script = profile.settings.page_script();
     if !script.is_empty() {
         builder = builder.initialization_script_for_all_frames(script);
@@ -1123,7 +1127,7 @@ pub fn run() {
             let ui = window.add_child(
                 WebviewBuilder::new(UI_LABEL, WebviewUrl::App("index.html".into()))
                     .auto_resize()
-                    .on_download(move |_webview, event| handle_download(&ui_app, event)),
+                    .on_download(move |webview, event| handle_download(&ui_app, &webview, event)),
                 LogicalPosition::new(0.0, 0.0),
                 size,
             )?;
@@ -1315,7 +1319,15 @@ fn blank_url() -> Url {
 }
 
 /// Entscheidet über Downloads und führt Buch. `true` = herunterladen erlauben.
-fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
+/// Ohne die Erlaubnis „Automatische Downloads“ startet je Tab höchstens ein Download in
+/// diesem Zeitraum.
+const DOWNLOAD_PAUSE: Duration = Duration::from_secs(5);
+
+fn download_burst(last: Option<Instant>, now: Instant, allowed: bool) -> bool {
+    !allowed && last.is_some_and(|last| now.duration_since(last) < DOWNLOAD_PAUSE)
+}
+
+fn handle_download(app: &AppHandle, webview: &Webview, event: DownloadEvent<'_>) -> bool {
     match event {
         DownloadEvent::Requested { url, destination } => {
             let suggested = destination
@@ -1327,6 +1339,30 @@ fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
             let Some((id, file_name)) = begun else {
                 return false;
             };
+
+            let page = webview
+                .url()
+                .map_or_else(|_| url.to_string(), |page| page.to_string());
+            let allowed = page_profile(app, &page)
+                .settings
+                .automatic_downloads_enabled;
+            let now = Instant::now();
+            let burst = {
+                let mut pages = lock(&state.pages);
+                let label = webview.label().to_string();
+                let burst = download_burst(pages.last_download.get(&label).copied(), now, allowed);
+                if burst {
+                    *pages.refused.entry(url.to_string()).or_default() += 1;
+                } else {
+                    pages.last_download.insert(label, now);
+                }
+                burst
+            };
+            if burst {
+                lock(&state.host).block_download(&id);
+                apply_later(app, Command::GetState);
+                return false;
+            }
 
             let Some(dir) = download_directory(app) else {
                 lock(&state.host).finish_download(&id, false, None);
@@ -1344,6 +1380,17 @@ fn handle_download(app: &AppHandle, event: DownloadEvent<'_>) -> bool {
         }
         DownloadEvent::Finished { url, path, success } => {
             let state = app.state::<AppState>();
+            if !success {
+                let mut pages = lock(&state.pages);
+                if let Some(count) = pages
+                    .refused
+                    .get_mut(url.as_str())
+                    .filter(|count| **count > 0)
+                {
+                    *count -= 1;
+                    return true;
+                }
+            }
             let id = lock(&state.pending_downloads)
                 .get_mut(url.as_str())
                 .and_then(VecDeque::pop_front);
@@ -1422,6 +1469,16 @@ fn download_directory(app: &AppHandle) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn second_download_right_after_another_needs_permission() {
+        let start = Instant::now();
+        let soon = start + Duration::from_secs(1);
+        assert!(!download_burst(None, soon, false));
+        assert!(download_burst(Some(start), soon, false));
+        assert!(!download_burst(Some(start), soon, true));
+        assert!(!download_burst(Some(start), start + DOWNLOAD_PAUSE, false));
+    }
 
     #[test]
     fn only_idle_silent_background_tabs_sleep() {
