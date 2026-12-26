@@ -167,13 +167,12 @@ export function SettingsPanel({ state, send }: PanelProps) {
     return () => { cancelled = true; };
   }, []);
 
-  async function updatePrivacy(key: keyof PrivacySettings, enabled: boolean) {
-    if (!privacy || savingPrivacy) return;
-    const settings = { ...privacy.global, [key]: enabled };
+  async function savePrivacy(command: Command) {
+    if (savingPrivacy) return;
     setSavingPrivacy(true);
     setPrivacyError(null);
     try {
-      const response = await sendCommand({ type: "setGlobalPrivacySettings", payload: { settings } });
+      const response = await sendCommand(command);
       if (response.type === "privacyPolicy") setPrivacy(response.payload);
       else if (response.type === "error") setPrivacyError(response.payload.message);
     } catch {
@@ -181,6 +180,20 @@ export function SettingsPanel({ state, send }: PanelProps) {
     } finally {
       setSavingPrivacy(false);
     }
+  }
+
+  const activeUrl = state.tabs.find((tab) => tab.isActive)?.url ?? "";
+  const origin = /^https?:\/\//i.test(activeUrl) ? new URL(activeUrl).origin : null;
+  const overrides: Partial<Record<keyof PrivacySettings, boolean | null>> =
+    (origin && privacy?.sites[origin]) || {};
+  const unavailable = new Set(state.unavailablePrivacy);
+
+  function setSiteOverride(key: keyof PrivacySettings, choice: string) {
+    const next = { ...overrides, [key]: choice === "default" ? null : choice === "allow" };
+    void savePrivacy({
+      type: "setSitePrivacyOverrides",
+      payload: { url: activeUrl, overrides: next }
+    });
   }
 
   return (
@@ -231,9 +244,9 @@ export function SettingsPanel({ state, send }: PanelProps) {
           <strong id="privacy-settings-title">Datenschutz & Website-Inhalte</strong>
         </div>
         <p className="panel-help">
-          Diese Schalter speichern deine gewünschten Richtlinien verschlüsselt. Die native
-          Durchsetzung in den Webseiten-Webviews ist noch in Arbeit – Änderungen haben
-          derzeit noch keine Schutzwirkung.
+          Änderungen laden offene Seiten neu. Mit „Noch nicht verfügbar“ markierte Schalter haben
+          auf diesem System keine Wirkung. Kamera, Mikrofon und Standort gibt es nur für
+          ausdrücklich freigegebene Websites.
         </p>
         {privacyError && <small role="alert">{privacyError}</small>}
         {!privacy && !privacyError && <small>Datenschutzrichtlinie wird geladen …</small>}
@@ -243,22 +256,46 @@ export function SettingsPanel({ state, send }: PanelProps) {
               <label className="panel-row privacy-control" key={key}>
                 <span>
                   <strong>{label}</strong>
-                  <small>{detail}</small>
+                  <small>{unavailable.has(key) ? "Noch nicht verfügbar." : detail}</small>
                 </span>
                 <button
                   type="button"
                   role="switch"
                   aria-label={label}
-                  aria-checked={privacy.global[key]}
-                  disabled={savingPrivacy || state.privateMode}
-                  className={`toggle ${privacy.global[key] ? "enabled" : ""}`}
-                  onClick={() => void updatePrivacy(key, !privacy.global[key])}
+                  aria-checked={!unavailable.has(key) && privacy.global[key]}
+                  disabled={savingPrivacy || state.privateMode || unavailable.has(key)}
+                  className={`toggle ${!unavailable.has(key) && privacy.global[key] ? "enabled" : ""}`}
+                  onClick={() =>
+                    void savePrivacy({
+                      type: "setGlobalPrivacySettings",
+                      payload: { settings: { ...privacy.global, [key]: !privacy.global[key] } }
+                    })
+                  }
                 >
                   <span />
                 </button>
               </label>
             ))}
           </div>
+        )}
+        {privacy && origin && (
+          <details className="privacy-site">
+            <summary>Ausnahmen für {origin}</summary>
+            {PRIVACY_CONTROLS.filter(({ key }) => !unavailable.has(key)).map(({ key, label }) => (
+              <label className="panel-field" key={key}>
+                <span>{label}</span>
+                <select
+                  value={overrides[key] == null ? "default" : overrides[key] ? "allow" : "block"}
+                  disabled={savingPrivacy || state.privateMode}
+                  onChange={(event) => setSiteOverride(key, event.target.value)}
+                >
+                  <option value="default">Standard</option>
+                  <option value="allow">Ein</option>
+                  <option value="block">Aus</option>
+                </select>
+              </label>
+            ))}
+          </details>
         )}
         {state.privateMode && (
           <small>Im Privatmodus sind dauerhafte Änderungen an diesen Einstellungen gesperrt.</small>
