@@ -2,19 +2,105 @@
 
 //! WebView2: Anfragen vor dem Senden prüfen und gesperrte mit „403“ beantworten.
 
+use std::rc::Rc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
     COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN, COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, ICoreWebView2Controller, ICoreWebView2Environment,
 };
+
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, ICoreWebView2_4,
+    ICoreWebView2DownloadOperation,
+};
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, WebResourceRequestedEventHandler, take_pwstr,
+    AcceleratorKeyPressedEventHandler, BytesReceivedChangedEventHandler,
+    DownloadStartingEventHandler, StateChangedEventHandler, WebResourceRequestedEventHandler,
+    take_pwstr,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-use windows::core::{HSTRING, PWSTR};
+use windows::core::{HSTRING, Interface, PWSTR};
 
 use crate::{Request, RequestKind};
+
+/// Stand eines laufenden Downloads.
+pub struct Transfer {
+    /// Eindeutig, solange der Download läuft.
+    pub key: usize,
+    pub url: String,
+    pub received: u64,
+    pub total: Option<u64>,
+    /// `true`, sobald der Download beendet oder abgebrochen ist.
+    pub over: bool,
+    pub cancel: Box<dyn Fn()>,
+}
+
+/// Meldet den Fortschritt aller Downloads dieser Webview.
+pub fn install_downloads(
+    controller: &ICoreWebView2Controller,
+    report: impl Fn(Transfer) + 'static,
+) -> windows::core::Result<()> {
+    let report = Rc::new(report);
+    let handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        // SAFETY: lebende COM-Objekte im UI-Thread mit gültigen Ausgabezeigern.
+        unsafe {
+            let operation = args.DownloadOperation()?;
+            let progress = report.clone();
+            let changed = BytesReceivedChangedEventHandler::create(Box::new(move |sender, _| {
+                if let Some(operation) = sender {
+                    progress(snapshot(&operation)?);
+                }
+                Ok(())
+            }));
+            let mut token = 0;
+            operation.add_BytesReceivedChanged(&changed, &mut token)?;
+            let finished = report.clone();
+            let state = StateChangedEventHandler::create(Box::new(move |sender, _| {
+                if let Some(operation) = sender {
+                    finished(snapshot(&operation)?);
+                }
+                Ok(())
+            }));
+            operation.add_StateChanged(&state, &mut token)?;
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: Controller lebt; `token` ist ein gültiger Ausgabezeiger.
+    unsafe {
+        let core: ICoreWebView2_4 = controller.CoreWebView2()?.cast()?;
+        core.add_DownloadStarting(&handler, &mut token)
+    }
+}
+
+fn snapshot(operation: &ICoreWebView2DownloadOperation) -> windows::core::Result<Transfer> {
+    let mut uri = PWSTR::null();
+    let (mut received, mut total) = (0i64, 0i64);
+    let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+    // SAFETY: lebendes COM-Objekt und gültige Ausgabezeiger; `take_pwstr` gibt den Text frei.
+    unsafe {
+        operation.Uri(&mut uri)?;
+        operation.BytesReceived(&mut received)?;
+        operation.TotalBytesToReceive(&mut total)?;
+        operation.State(&mut state)?;
+    }
+    let handle = operation.clone();
+    Ok(Transfer {
+        key: operation.as_raw() as usize,
+        url: take_pwstr(uri),
+        received: u64::try_from(received).unwrap_or(0),
+        total: u64::try_from(total).ok().filter(|total| *total > 0),
+        over: state != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+        cancel: Box::new(move || {
+            // SAFETY: Aufruf im UI-Thread auf einem lebenden COM-Objekt.
+            let _ = unsafe { handle.Cancel() };
+        }),
+    })
+}
 
 /// Meldet Tastendrücke (Strg, Umschalt, Alt, Taste). `true` = verarbeitet, die Seite bekommt
 /// sie dann nicht mehr.

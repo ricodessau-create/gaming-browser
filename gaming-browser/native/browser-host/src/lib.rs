@@ -140,6 +140,8 @@ impl Host {
             DownloadDto {
                 id: id.clone(),
                 dangerous: downloads::is_dangerous(&file_name),
+                received_bytes: 0,
+                total_bytes: None,
                 file_name: file_name.clone(),
                 url: url.to_string(),
                 status: DownloadStatusDto::InProgress,
@@ -150,8 +152,30 @@ impl Host {
     }
 
     /// Meldet das Ende eines Downloads (`file_name` ist der endgültige Name, falls bekannt).
+    /// Fortschritt eines laufenden Downloads.
+    pub fn download_progress(&mut self, id: &str, received: u64, total: Option<u64>) {
+        if let Some(entry) = self
+            .downloads
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.status == DownloadStatusDto::InProgress)
+        {
+            entry.received_bytes = received;
+            entry.total_bytes = total;
+        }
+    }
+
+    pub fn download_cancelled(&self, id: &str) -> bool {
+        self.downloads
+            .iter()
+            .any(|entry| entry.id == id && entry.status == DownloadStatusDto::Cancelled)
+    }
+
     pub fn finish_download(&mut self, id: &str, success: bool, file_name: Option<String>) {
-        if let Some(entry) = self.downloads.iter_mut().find(|entry| entry.id == id) {
+        if let Some(entry) = self
+            .downloads
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.status != DownloadStatusDto::Cancelled)
+        {
             entry.status = if success {
                 DownloadStatusDto::Done
             } else {
@@ -464,6 +488,15 @@ impl Host {
             }
 
             Command::FindInPage { .. } => {}
+            Command::CancelDownload { id } => {
+                if let Some(entry) = self
+                    .downloads
+                    .iter_mut()
+                    .find(|entry| entry.id == id && entry.status == DownloadStatusDto::InProgress)
+                {
+                    entry.status = DownloadStatusDto::Cancelled;
+                }
+            }
             Command::SetRamLimit { mb } => {
                 self.ram_limit_mb = mb.map(|mb| mb.clamp(512, 65_536));
                 if let (false, Some(path)) = (self.private_mode, &self.ram_limit_path) {
@@ -1341,6 +1374,20 @@ mod tests {
         let lib_raw = std::fs::read(dir.join("library.json")).unwrap();
         assert!(lib_raw.starts_with(b"ANDV1"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancelled_download_stays_cancelled() {
+        let mut host = Host::new(None, Edition::Free);
+        let url = Url::parse("https://example.com/a.zip").unwrap();
+        let (id, _) = host.begin_download(&url, "a.zip").unwrap();
+        host.download_progress(&id, 10, Some(100));
+        let state = state_of(host.handle(Command::CancelDownload { id: id.clone() }));
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::Cancelled);
+        assert_eq!(state.downloads[0].received_bytes, 10);
+        host.finish_download(&id, false, None);
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.downloads[0].status, DownloadStatusDto::Cancelled);
     }
 
     #[test]

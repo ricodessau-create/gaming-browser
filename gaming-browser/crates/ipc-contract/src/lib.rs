@@ -112,6 +112,10 @@ pub enum Command {
         muted: bool,
     },
     /// Speicherlimit des Browsers in MB (`None` = aus).
+    /// Laufenden Download abbrechen.
+    CancelDownload {
+        id: String,
+    },
     /// Auf der aktiven Seite suchen (führt nur die Desktop-App aus).
     FindInPage {
         text: String,
@@ -159,6 +163,7 @@ pub enum DownloadStatusDto {
     InProgress,
     Done,
     Failed,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -170,6 +175,9 @@ pub struct DownloadDto {
     pub status: DownloadStatusDto,
     /// Dateityp kann beim Öffnen Code ausführen (z. B. .exe, .sh, .jar).
     pub dangerous: bool,
+    pub received_bytes: u64,
+    /// Gesamtgröße, falls der Server sie nennt.
+    pub total_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

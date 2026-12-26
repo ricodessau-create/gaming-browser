@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 mod memory;
 mod shortcuts;
+mod transfers;
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
@@ -165,6 +166,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
         if let (Some(name), Some(dir)) = (name, download_directory(app)) {
             reveal_in_file_manager(&dir, &name);
         }
+    }
+    if let Command::CancelDownload { id } = &command {
+        transfers::cancel(app, id.clone());
     }
     if let Command::FindInPage { text, backwards } = &command {
         find_in_page(app, text, *backwards);
@@ -679,6 +683,7 @@ fn create_page(
         Ok(webview) => {
             apply_engine_settings(&webview, &profile.settings);
             install_shortcuts(app, &webview);
+            transfers::watch(app, &webview);
             #[cfg(target_os = "linux")]
             install_link_clicks(app, &webview);
             install_shields(

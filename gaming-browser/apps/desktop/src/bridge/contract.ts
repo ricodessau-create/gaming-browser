@@ -35,6 +35,7 @@ export type Command =
   | { type: "setSiteShields"; payload: { host: string; enabled: boolean } }
   | { type: "clearBrowsingData" }
   | { type: "revealDownload"; payload: { id: string } }
+  | { type: "cancelDownload"; payload: { id: string } }
   | { type: "removeDownload"; payload: { id: string } }
   | { type: "clearDownloads" }
   | { type: "toggleBookmark"; payload: { tabId: string } }
@@ -94,8 +95,10 @@ export type DownloadItem = {
   id: string;
   fileName: string;
   url: string;
-  status: "inProgress" | "done" | "failed";
+  status: "inProgress" | "done" | "failed" | "cancelled";
   dangerous: boolean;
+  receivedBytes: number;
+  totalBytes: number | null;
 };
 export type Suggestion = { title: string; url: string; bookmarked: boolean };
 export type HistoryItem = { id: string; title: string; url: string; visitedAt: number };
