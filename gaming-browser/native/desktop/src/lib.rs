@@ -49,6 +49,16 @@ struct Bounds {
     height: f64,
 }
 
+/// Schutz vor Download-Salven. Bewusst eine eigene Sperre: Sie wird auf dem Haupt-Thread
+/// genommen, während `pages` über blockierende Webview-Aufrufe hinweg gehalten wird.
+#[derive(Default)]
+struct DownloadGuard {
+    /// Webview → Beginn ihres letzten Downloads.
+    last: HashMap<String, Instant>,
+    /// Adresse → abgewiesene Downloads, deren Abschlussmeldung zu ignorieren ist.
+    refused: HashMap<String, u32>,
+}
+
 #[derive(Default)]
 struct Pages {
     /// Fläche, die die UI für Webseiten freihält (logische Pixel).
@@ -67,10 +77,6 @@ struct Pages {
     last_active: HashMap<String, Instant>,
     /// Tab-ID → Zoomfaktor (fehlt = 100 %).
     zoom: HashMap<String, f64>,
-    /// Webview → Beginn ihres letzten Downloads (Schutz vor Download-Salven).
-    last_download: HashMap<String, Instant>,
-    /// Adresse → abgewiesene Downloads, deren Abschlussmeldung zu ignorieren ist.
-    refused: HashMap<String, u32>,
     /// Zuletzt geschlossene Adressen für Strg+Umschalt+T (nie aus dem Privatmodus).
     closed: Vec<String>,
     /// Schlafende Tabs: Webview geschlossen, Adresse bleibt; wird beim Aktivieren neu geladen.
@@ -139,6 +145,7 @@ struct AppState {
     serial: Mutex<()>,
     /// Laufende Downloads: Adresse → Kennungen (Reihenfolge der Anfragen).
     pending_downloads: Mutex<HashMap<String, VecDeque<String>>>,
+    download_guard: Mutex<DownloadGuard>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1087,6 +1094,7 @@ pub fn run() {
                 memory_mb: AtomicU64::new(0),
                 host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),
+                download_guard: Mutex::new(DownloadGuard::default()),
                 serial: Mutex::new(()),
             });
             updates::start(app.handle());
@@ -1348,13 +1356,13 @@ fn handle_download(app: &AppHandle, webview: &Webview, event: DownloadEvent<'_>)
                 .automatic_downloads_enabled;
             let now = Instant::now();
             let burst = {
-                let mut pages = lock(&state.pages);
+                let mut guard = lock(&state.download_guard);
                 let label = webview.label().to_string();
-                let burst = download_burst(pages.last_download.get(&label).copied(), now, allowed);
+                let burst = download_burst(guard.last.get(&label).copied(), now, allowed);
                 if burst {
-                    *pages.refused.entry(url.to_string()).or_default() += 1;
+                    *guard.refused.entry(url.to_string()).or_default() += 1;
                 } else {
-                    pages.last_download.insert(label, now);
+                    guard.last.insert(label, now);
                 }
                 burst
             };
@@ -1381,8 +1389,8 @@ fn handle_download(app: &AppHandle, webview: &Webview, event: DownloadEvent<'_>)
         DownloadEvent::Finished { url, path, success } => {
             let state = app.state::<AppState>();
             if !success {
-                let mut pages = lock(&state.pages);
-                if let Some(count) = pages
+                let mut guard = lock(&state.download_guard);
+                if let Some(count) = guard
                     .refused
                     .get_mut(url.as_str())
                     .filter(|count| **count > 0)
