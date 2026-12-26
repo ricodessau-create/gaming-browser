@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
-use network_engine::{PrivacySettings, SitePrivacyOverrides};
+use network_engine::{PageRules, PrivacySettings, SitePrivacyOverrides};
 use network_engine::{strip_tracking_params, upgrade_to_https};
 use tauri::webview::{
     DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse,
@@ -331,7 +331,7 @@ fn create_page(
     window: &Window,
     tab: &TabDto,
     bounds: Bounds,
-    rules: Option<(String, String)>,
+    rules: Option<PageRules>,
     profile: PageProfile,
     private_mode: bool,
 ) {
@@ -857,11 +857,10 @@ pub fn run() {
 }
 
 /// Regeln für die Seite `tab_url` laut aktuellem Shields-Zustand des Hosts.
-fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<(String, String)> {
+fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<PageRules> {
     let url = Url::parse(tab_url).ok()?;
     let state = app.state::<AppState>();
-    let json = lock(&state.host).webkit_rules(&url)?;
-    Some((rules_digest(&json), json))
+    lock(&state.host).webkit_rules(&url)
 }
 
 /// Engine-Einstellungen, die WebKitGTK direkt kennt. Andere Plattformen nutzen nur das
@@ -895,18 +894,8 @@ fn apply_engine_settings(webview: &Webview, settings: &PrivacySettings) {
 #[cfg(not(target_os = "linux"))]
 fn apply_engine_settings(_webview: &Webview, _settings: &PrivacySettings) {}
 
-fn rules_id(rules: &Option<(String, String)>) -> String {
+fn rules_id(rules: &Option<PageRules>) -> String {
     rules.as_ref().map(|(id, _)| id.clone()).unwrap_or_default()
-}
-
-/// Stabile Kennung (FNV-1a) – gleiche Regeln teilen sich eine gespeicherte Filterdatei.
-fn rules_digest(json: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in json.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("shields-{hash:016x}")
 }
 
 /// Setzt den Content-Blocker einer Seiten-Webview. Danach wird optional die Zielseite geladen
@@ -915,7 +904,7 @@ fn rules_digest(json: &str) -> String {
 fn install_shields(
     app: &AppHandle,
     webview: &Webview,
-    rules: Option<(String, String)>,
+    rules: Option<PageRules>,
     then_load: Option<Url>,
     reload: bool,
     fail_closed: bool,
@@ -961,7 +950,7 @@ fn install_shields(
 fn install_shields(
     app: &AppHandle,
     webview: &Webview,
-    _rules: Option<(String, String)>,
+    _rules: Option<PageRules>,
     then_load: Option<Url>,
     reload: bool,
     fail_closed: bool,
@@ -1017,7 +1006,7 @@ fn install_shields(
 fn install_shields(
     _app: &AppHandle,
     _webview: &Webview,
-    _rules: Option<(String, String)>,
+    _rules: Option<PageRules>,
     _then_load: Option<Url>,
     _reload: bool,
     _fail_closed: bool,

@@ -35,7 +35,7 @@ pub use linux::apply;
 pub fn apply<W>(
     _view: &W,
     _store_dir: &std::path::Path,
-    _rules: Option<(String, String)>,
+    _rules: Option<(String, std::sync::Arc<str>)>,
     done: impl FnOnce(bool) + 'static,
 ) {
     done(true);

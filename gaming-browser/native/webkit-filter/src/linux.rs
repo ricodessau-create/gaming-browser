@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::ffi::{CString, c_void};
 use std::path::Path;
 use std::ptr;
+use std::sync::Arc;
 
 use webkit2gtk::glib::{self, translate::ToGlibPtr};
 use webkit2gtk::{WebView, WebViewExt};
@@ -17,6 +18,8 @@ thread_local! {
 }
 
 struct Pending {
+    store: *mut ffi::WebKitUserContentFilterStore,
+    json: Arc<str>,
     manager: *mut ffi::WebKitUserContentManager,
     id: String,
     done: Box<dyn FnOnce(bool)>,
@@ -29,7 +32,7 @@ struct Pending {
 pub fn apply(
     view: &WebView,
     store_dir: &Path,
-    rules: Option<(String, String)>,
+    rules: Option<(String, Arc<str>)>,
     done: impl FnOnce(bool) + 'static,
 ) {
     let Some(manager) = view.user_content_manager() else {
@@ -73,16 +76,56 @@ pub fn apply(
         return;
     }
 
-    let bytes = glib::Bytes::from_owned(json.into_bytes());
     let pending = Box::new(Pending {
+        store,
         manager: manager_ptr,
         id,
+        json,
         done: Box::new(done),
     });
-    // SAFETY: Manager wird für die Dauer der asynchronen Operation referenziert und im
-    // Callback wieder freigegeben; `pending` wird dort genau einmal zurückgenommen.
+    // SAFETY: Manager wird für die Dauer der asynchronen Operation referenziert und am Ende
+    // wieder freigegeben; `pending` wird in genau einem Callback-Zweig zurückgenommen.
+    // Zuerst den fertig übersetzten Filter von der Platte laden – das spart Sekunden.
     unsafe {
         glib::gobject_ffi::g_object_ref(manager_ptr.cast());
+        ffi::webkit_user_content_filter_store_load(
+            store,
+            c_id.as_ptr(),
+            ptr::null_mut(),
+            Some(on_loaded),
+            Box::into_raw(pending).cast::<c_void>(),
+        );
+    }
+}
+
+unsafe extern "C" fn on_loaded(
+    source: *mut glib::gobject_ffi::GObject,
+    result: *mut webkit2gtk::gio::ffi::GAsyncResult,
+    data: *mut c_void,
+) {
+    let mut error: *mut glib::ffi::GError = ptr::null_mut();
+    // SAFETY: Argumente stammen direkt aus dem GIO-Callback.
+    let filter = unsafe {
+        ffi::webkit_user_content_filter_store_load_finish(source.cast(), result.cast(), &mut error)
+    };
+    // SAFETY: `data` stammt aus `Box::into_raw` in `apply`.
+    let pending = unsafe { Box::from_raw(data.cast::<Pending>()) };
+    if !filter.is_null() {
+        finish(*pending, filter);
+        return;
+    }
+    if !error.is_null() {
+        // SAFETY: Fehler gehört uns. „Noch nicht vorhanden“ ist der Normalfall.
+        unsafe { glib::ffi::g_error_free(error) };
+    }
+    let Ok(c_id) = CString::new(pending.id.clone()) else {
+        finish(*pending, ptr::null_mut());
+        return;
+    };
+    let bytes = glib::Bytes::from_owned(pending.json.as_bytes().to_vec());
+    let store = pending.store;
+    // SAFETY: Store lebt für die ganze Programmlaufzeit; `pending` wird in `on_saved` zurückgenommen.
+    unsafe {
         ffi::webkit_user_content_filter_store_save(
             store,
             c_id.as_ptr(),
@@ -106,19 +149,24 @@ unsafe extern "C" fn on_saved(
     let filter = unsafe {
         ffi::webkit_user_content_filter_store_save_finish(source.cast(), result.cast(), &mut error)
     };
+    if filter.is_null() && !error.is_null() {
+        // SAFETY: Fehler gehört uns und wird freigegeben.
+        unsafe { glib::ffi::g_error_free(error) };
+    }
+    finish(*pending, filter);
+}
+
+/// Hängt den Filter (falls vorhanden) an und meldet das Ergebnis.
+fn finish(pending: Pending, filter: *mut ffi::WebKitUserContentFilter) {
     let ok = !filter.is_null();
-    if filter.is_null() {
-        if !error.is_null() {
-            // SAFETY: Fehler gehört uns und wird freigegeben.
-            unsafe { glib::ffi::g_error_free(error) };
-        }
-        eprintln!("Shields: Filter konnte nicht geladen werden");
-    } else {
+    if ok {
         // SAFETY: Manager ist durch unsere Referenz noch gültig; Filter-Referenz geht in den Cache.
         unsafe { ffi::webkit_user_content_manager_add_filter(pending.manager, filter) };
         FILTERS.with(|f| {
             f.borrow_mut().insert(pending.id.clone(), filter);
         });
+    } else {
+        eprintln!("Shields: Filter konnte nicht geladen werden");
     }
     // SAFETY: gibt die in `apply` genommene Referenz frei.
     unsafe { glib::gobject_ffi::g_object_unref(pending.manager.cast()) };
