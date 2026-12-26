@@ -3,3 +3,4 @@ node_modules/
 dist/
 .andromeda/
 *.log
+native/desktop/gen/schemas/windows-schema.json
