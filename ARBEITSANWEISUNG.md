@@ -21,7 +21,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 ### Datenschutz, Berechtigungen und Inhaltskontrolle
 - [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
 - [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen können aus der Oberfläche gelesen und gespeichert werden.
-- [ ] Native Durchsetzung der gespeicherten Werte in den Webseiten-Webviews implementieren; die neuen UI-Schalter sind bis dahin ausdrücklich nur speicherbare Vorgaben ohne Schutzwirkung.
+- [x] Native Durchsetzung unter Linux (Schritt 34). Windows/macOS nur teilweise, dort ungetestet; `automaticDownloads` und `youtubeFiltering` überall noch ohne Wirkung.
 - [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
 - [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
 - [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
@@ -52,6 +52,15 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 **Wichtig:** Tauri `on_permission_request` lehnt aktuell jede Anfrage ab. Das ist nur ein sicherer Zwischenstand und muss durch die konfigurierbare Policy-Verwaltung ersetzt werden. Bereits gespeicherte Berechtigungsentscheidungen können laut Tauri außerhalb dieses Handlers liegen und müssen separat getestet werden.
 
 **YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
+
+## Schritt 34 – Datenschutz-Schalter wirken (26.12.2026)
+
+- [x] Werbung/Tracker/Cookies/Bilder als Content-Blocker-Regeln (`ContentBlocker::page_rules`, Linux); JavaScript, Pop-ups, Autoplay, Medienzugriff, Cookie-Policy als WebKit-Einstellungen (`apply_engine_settings`); Seitenskript `network-engine/src/page_guard.js` (alle Plattformen) für Pop-ups, Autoplay, Zwischenablage, WebRTC, Fingerprinting (nur Grundschutz, umgehbar).
+- [x] Berechtigungen folgen der Policy: erlaubt wird nur bei ausdrücklicher Website-Ausnahme.
+- [x] Geänderte Policy baut betroffene Webviews neu. UI: Website-Ausnahmen; nicht durchgesetzte Schalter sind gesperrt (`StateDto.unavailablePrivacy`).
+- [x] Sicherheitsfehler behoben: iframe-Navigationen überschrieben die Adresse des Tabs. Die Adressleiste folgt jetzt nur der Hauptseite (`page_committed`, geordnete Warteschlange `later`).
+- [x] Live unter Linux (Xvfb) geprüft: Standardschalter, JavaScript aus, Bilder aus, iframe mit Tracking-Parameter, Link mit `utm_*`, Website-Ausnahme speichern. Kamera/Mikrofon mit echter Hardware und Cookie-Blockade mit echter Drittseite nicht geprüft.
+- Grenze: Ein Rahmen, dessen Adresse bereinigt werden müsste, bleibt leer (auch verschachtelte/umgeleitete Rahmen prüfen). Seiten ohne pushState-Meldung (Single-Page-Apps) ändern die Adressleiste nicht.
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.
@@ -120,7 +129,7 @@ Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstel
 Siehe Abschnitt „Noch zu erledigen“ ganz oben (dort gepflegt).
 
 ## Git-Regeln
-Nie `main` ändern; Branch `claude/andromeda-core`. Commit-Nachricht endet mit:
+Arbeitsbranch `claude/...`, dann PR und direkt nach `main` mergen (Vorgabe von Rico). Commit-Nachricht endet mit:
 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` und `Claude-Session: https://claude.ai/code/session_01UDLWGx2MVfV2hq17PLSxWA`.
 Nach jedem Schritt diese Datei aktualisieren (Stand, verifiziert, nächste Schritte).
 

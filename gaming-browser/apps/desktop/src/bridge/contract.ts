@@ -83,6 +83,7 @@ export type StateDto = {
   downloads: DownloadItem[];
   activeHost: string | null;
   activeSiteShieldsEnabled: boolean | null;
+  unavailablePrivacy: string[];
 };
 
 export type DownloadItem = {

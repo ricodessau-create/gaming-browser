@@ -233,6 +233,17 @@ pub enum Verdict {
 }
 
 /// Standard-Filter: bekannte Werbe- und Tracking-Dienste.
+/// Einträge der eingebauten Liste, die Tracker (nicht Werbung) sind. Alles andere zählt als Werbung.
+const TRACKER_HOSTS: &[&str] = &[
+    "google-analytics.com",
+    "googletagmanager.com",
+    "connect.facebook.net",
+    "scorecardresearch.com",
+    "hotjar.com",
+    "quantserve.com",
+    "mixpanel.com",
+];
+
 const BUILT_IN_BLOCKLIST: &[&str] = &[
     "doubleclick.net",
     "googlesyndication.com",
@@ -379,29 +390,41 @@ impl ContentBlocker {
         verdict
     }
 
-    /// Regeln im Format der WebKit-Content-Blocker (`WebKitUserContentFilter`) für Unterressourcen
-    /// einer Seite von `first_party_host`. `None`, wenn nichts blockiert werden soll
-    /// (Shields aus oder für diese Seite ausgeschaltet).
-    ///
-    /// Top-Level-Dokumente werden nie blockiert (das regelt die Navigationsrichtlinie).
-    /// Im strikten Modus kommen Drittanbieter-Skripte und -Frames dazu (WebKit
-    /// bestimmt „Drittanbieter“ selbst, etwas strenger als [`registrable_domain`]).
+    /// Content-Blocker-Regeln nur aus Shields (ohne Datenschutz-Schalter).
     pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
-        if self.level == ShieldsLevel::Off {
-            return None;
-        }
-        if let Some(host) = first_party_host {
-            if !self.is_site_enabled(host) {
-                return None;
-            }
-        }
+        self.page_rules(first_party_host, &PrivacySettings::unrestricted_content())
+    }
 
-        let mut hosts: Vec<&String> = self.blocked_hosts.iter().collect();
-        hosts.sort();
+    /// Ob Shields (Stufe und Seiten-Schalter) für diese Website aktiv sind.
+    pub fn shields_active(&self, first_party_host: Option<&str>) -> bool {
+        self.level != ShieldsLevel::Off
+            && first_party_host.is_none_or(|host| self.is_site_enabled(host))
+    }
 
-        let mut rules: Vec<serde_json::Value> = hosts
-            .into_iter()
-            .map(|host| {
+    /// Regeln aus Shields **und** den Datenschutz-Schaltern (Werbung, Tracker, Cookies, Bilder).
+    /// Cookie- und Bild-Regeln gelten auch dann, wenn Shields ausgeschaltet sind.
+    pub fn page_rules(
+        &self,
+        first_party_host: Option<&str>,
+        settings: &PrivacySettings,
+    ) -> Option<String> {
+        let mut rules: Vec<serde_json::Value> = Vec::new();
+
+        if self.shields_active(first_party_host) {
+            let mut hosts: Vec<&String> = self
+                .blocked_hosts
+                .iter()
+                .filter(|host| {
+                    if TRACKER_HOSTS.contains(&host.as_str()) {
+                        settings.tracker_blocking_enabled
+                    } else {
+                        settings.ad_blocking_enabled
+                    }
+                })
+                .collect();
+            hosts.sort();
+
+            rules.extend(hosts.into_iter().map(|host| {
                 serde_json::json!({
                     "trigger": {
                         "url-filter": format!(
@@ -415,16 +438,35 @@ impl ContentBlocker {
                     },
                     "action": { "type": "block" },
                 })
-            })
-            .collect();
+            }));
 
-        if self.level == ShieldsLevel::Strict {
+            if self.level == ShieldsLevel::Strict {
+                rules.push(serde_json::json!({
+                    "trigger": {
+                        "url-filter": ".*",
+                        "resource-type": ["script", "document"],
+                        "load-type": ["third-party"],
+                    },
+                    "action": { "type": "block" },
+                }));
+            }
+        }
+
+        if !settings.cookies_enabled {
             rules.push(serde_json::json!({
-                "trigger": {
-                    "url-filter": ".*",
-                    "resource-type": ["script", "document"],
-                    "load-type": ["third-party"],
-                },
+                "trigger": { "url-filter": ".*" },
+                "action": { "type": "block-cookies" },
+            }));
+        } else if !settings.third_party_cookies_enabled {
+            rules.push(serde_json::json!({
+                "trigger": { "url-filter": ".*", "load-type": ["third-party"] },
+                "action": { "type": "block-cookies" },
+            }));
+        }
+
+        if !settings.images_enabled {
+            rules.push(serde_json::json!({
+                "trigger": { "url-filter": ".*", "resource-type": ["image", "svg-document"] },
                 "action": { "type": "block" },
             }));
         }
@@ -498,6 +540,40 @@ pub fn registrable_domain(host: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn privacy_switches_shape_page_rules() {
+        let blocker = ContentBlocker::default();
+        let mut settings = PrivacySettings {
+            tracker_blocking_enabled: false,
+            ..PrivacySettings::default()
+        };
+        let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
+        assert!(rules.contains("doubleclick") && !rules.contains("hotjar"));
+        assert!(rules.contains("block-cookies") && rules.contains("third-party"));
+
+        settings.ad_blocking_enabled = false;
+        settings.tracker_blocking_enabled = true;
+        let rules = blocker.page_rules(Some("example.org"), &settings).unwrap();
+        assert!(!rules.contains("doubleclick") && rules.contains("hotjar"));
+
+        settings.images_enabled = false;
+        assert!(
+            blocker
+                .page_rules(Some("example.org"), &settings)
+                .unwrap()
+                .contains("svg-document")
+        );
+        let open = PrivacySettings::unrestricted_content();
+        let mut off = ContentBlocker::default();
+        off.set_level(ShieldsLevel::Off);
+        assert!(off.page_rules(Some("example.org"), &open).is_none());
+        assert!(
+            off.page_rules(Some("example.org"), &PrivacySettings::default())
+                .unwrap()
+                .contains("block-cookies")
+        );
+    }
+
     #[test]
     fn webkit_rules_follow_level_and_site_toggle() {
         let mut blocker = ContentBlocker::default();

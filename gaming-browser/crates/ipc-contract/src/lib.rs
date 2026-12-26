@@ -226,6 +226,8 @@ pub struct StateDto {
     pub active_host: Option<String>,
     /// Ob Shields auf der aktiven Seite an sind (nur bei Webseiten).
     pub active_site_shields_enabled: Option<bool>,
+    /// Datenschutz-Schalter (camelCase-Namen), die auf dieser Plattform noch nichts bewirken.
+    pub unavailable_privacy: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

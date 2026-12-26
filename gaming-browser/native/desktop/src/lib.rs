@@ -11,16 +11,18 @@
 //! Diese Datei gleicht nur die nativen Webviews mit seinem Zustand ab.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
+use network_engine::{PrivacySettings, SitePrivacyOverrides};
 use network_engine::{strip_tracking_params, upgrade_to_https};
 use tauri::webview::{
-    DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionResponse, WebviewBuilder,
+    DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse,
+    WebviewBuilder,
 };
 use tauri::window::WindowBuilder;
 use tauri::{
@@ -50,12 +52,61 @@ struct Pages {
     filters: HashMap<String, String>,
     /// Ob die vorhandenen Seiten-Webviews im Privatmodus (nicht persistent) erzeugt wurden.
     private_mode: bool,
+    /// Tab-ID → Datenschutz-Profil, mit dem die Webview erzeugt wurde.
+    profiles: HashMap<String, PageProfile>,
     /// Tab-ID → zuletzt gesetzter Stumm-Zustand der Webview.
     muted: HashMap<String, bool>,
     /// Tab-ID → letzter Zeitpunkt, an dem der Tab aktiv war.
     last_active: HashMap<String, Instant>,
     /// Schlafende Tabs: Webview geschlossen, Adresse bleibt; wird beim Aktivieren neu geladen.
     sleeping: HashSet<String>,
+}
+
+/// Effektive Schalter der Website plus ausdrückliche Ausnahmen. Ändert sich das Profil,
+/// wird die Webview neu erzeugt, damit nichts vom alten Stand weiterläuft.
+#[derive(Debug, Clone, PartialEq)]
+struct PageProfile {
+    settings: PrivacySettings,
+    overrides: SitePrivacyOverrides,
+}
+
+fn page_profile(app: &AppHandle, url: &str) -> PageProfile {
+    let state = app.state::<AppState>();
+    let host = lock(&state.host);
+    let (settings, overrides) = Url::parse(url)
+        .map(|url| host.page_privacy(&url))
+        .unwrap_or_else(|_| {
+            (
+                host.privacy_policy().global.clone(),
+                SitePrivacyOverrides::default(),
+            )
+        });
+    PageProfile {
+        settings,
+        overrides,
+    }
+}
+
+/// Zugriff wird nur gewährt, wenn die Website ausdrücklich freigegeben ist. Die globale
+/// Vorgabe allein überlässt die Entscheidung der Engine (WebKitGTK lehnt dann ab).
+fn permission_response(kind: PermissionKind, profile: &PageProfile) -> PermissionResponse {
+    let settings = &profile.settings;
+    let site = &profile.overrides;
+    let (enabled, granted) = match kind {
+        PermissionKind::Camera => (settings.camera_enabled, site.camera_enabled),
+        PermissionKind::Microphone => (settings.microphone_enabled, site.microphone_enabled),
+        PermissionKind::Geolocation => (settings.location_enabled, site.location_enabled),
+        PermissionKind::Notifications => {
+            (settings.notifications_enabled, site.notifications_enabled)
+        }
+        PermissionKind::ClipboardRead => (settings.clipboard_enabled, site.clipboard_enabled),
+        _ => (false, None),
+    };
+    match (enabled, granted) {
+        (false, _) => PermissionResponse::Deny,
+        (true, Some(true)) => PermissionResponse::Allow,
+        (true, _) => PermissionResponse::Default,
+    }
 }
 
 /// Nach dieser Zeit ohne Nutzung schläft ein Hintergrund-Tab ein (Speicher frei).
@@ -150,12 +201,46 @@ fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
     }
 }
 
-/// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus immer in einem
-/// eigenen Thread ausführen, sonst droht ein Deadlock beim Erzeugen von Webviews.
+/// Webview-Callbacks laufen auf dem Haupt-Thread. Befehle daraus dürfen dort nicht laufen
+/// (Deadlock beim Erzeugen von Webviews). Ein einzelner Arbeits-Thread führt sie in der
+/// Reihenfolge ihres Eintreffens aus, damit „Seite gewechselt“ nie nach „fertig geladen“ kommt.
+type Job = Box<dyn FnOnce() + Send>;
+
+fn later(job: impl FnOnce() + Send + 'static) {
+    static QUEUE: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let (sender, receiver) = mpsc::channel::<Job>();
+        thread::spawn(move || {
+            for job in receiver {
+                job();
+            }
+        });
+        sender
+    });
+    let _ = queue.send(Box::new(job));
+}
+
 fn apply_later(app: &AppHandle, command: Command) {
     let app = app.clone();
-    thread::spawn(move || {
+    later(move || {
         apply(&app, command);
+    });
+}
+
+/// Übernimmt die Adresse, die die Hauptseite tatsächlich geladen hat (nie die eines Rahmens).
+fn page_committed(app: &AppHandle, tab_id: String, url: String) {
+    let app = app.clone();
+    later(move || {
+        if current_tab_url(&app, &tab_id).is_some_and(|current| current != url) {
+            apply_with(
+                &app,
+                Command::Navigate {
+                    tab_id: tab_id.clone(),
+                    input: url.clone(),
+                },
+                Some((tab_id, url)),
+            );
+        }
     });
 }
 
@@ -173,8 +258,9 @@ fn current_tab_url(app: &AppHandle, tab_id: &str) -> Option<String> {
     }
 }
 
-/// Entscheidet, ob eine Webview zu `url` navigieren darf.
-fn allow_navigation(app: &AppHandle, tab_id: &str, url: &Url) -> bool {
+/// Entscheidet, ob eine Webview zu `url` navigieren darf. Die Engine meldet hier auch
+/// Navigationen von Rahmen (iframes); die Adressleiste folgt deshalb erst [`page_committed`].
+fn allow_navigation(app: &AppHandle, tab_id: &str, profile: &PageProfile, url: &Url) -> bool {
     // Nur Webadressen: kein file:, data:, javascript:, tauri: usw.
     if !matches!(url.scheme(), "http" | "https") {
         return url.as_str() == "about:blank";
@@ -184,34 +270,60 @@ fn allow_navigation(app: &AppHandle, tab_id: &str, url: &Url) -> bool {
     // ursprüngliche Navigation abgebrochen und die bereinigte gestartet.
     let clean = upgrade_to_https(&strip_tracking_params(url));
     if clean != *url {
-        let app = app.clone();
-        let tab_id = tab_id.to_string();
-        thread::spawn(move || {
-            if let Some(webview) = app.get_webview(&page_label(&tab_id)) {
-                let _ = webview.navigate(clean);
-            }
-        });
+        restart_navigation(app, tab_id, url, clean, false);
         return false;
     }
 
-    // Die Seite navigiert selbst (Link-Klick): Host-Zustand nachziehen.
-    let app = app.clone();
-    let tab_id = tab_id.to_string();
-    let target = url.to_string();
-    thread::spawn(move || {
-        if current_tab_url(&app, &tab_id).as_deref() != Some(target.as_str()) {
-            apply_with(
-                &app,
-                Command::Navigate {
-                    tab_id: tab_id.clone(),
-                    input: target.clone(),
-                },
-                Some((tab_id, target)),
-            );
-        }
-    });
+    // Website mit eigenen Ausnahmen: erst die passende Webview bauen, dann laden.
+    let target = page_profile(app, url.as_str());
+    if target.overrides != SitePrivacyOverrides::default() && target != *profile {
+        restart_navigation(app, tab_id, url, clean, true);
+        return false;
+    }
 
     true
+}
+
+/// Lädt nach einer abgebrochenen Navigation die Hauptseite neu – aber nur, wenn die Adresse
+/// nicht von einem Rahmen der Seite stammt (der bleibt dann leer).
+fn restart_navigation(app: &AppHandle, tab_id: &str, from: &Url, to: Url, through_host: bool) {
+    let app = app.clone();
+    let tab_id = tab_id.to_string();
+    let from = serde_json::to_string(from.as_str()).unwrap_or_default();
+    thread::spawn(move || {
+        let Some(webview) = app.get_webview(&page_label(&tab_id)) else {
+            return;
+        };
+        let script = format!(
+            "Array.from(document.querySelectorAll('iframe,frame'), f => f.src).includes({from})"
+        );
+        let (sender, receiver) = mpsc::channel();
+        let asked = webview.eval_with_callback(script, move |result| {
+            let _ = sender.send(result);
+        });
+        // Im Zweifel nicht navigieren: lieber ein Klick ohne Wirkung als ein Rahmen, der
+        // die ganze Seite ersetzt.
+        if asked.is_err()
+            || receiver
+                .recv_timeout(Duration::from_secs(1))
+                .map_or(true, |result| result != "false")
+        {
+            return;
+        }
+        if through_host {
+            later(move || {
+                apply(
+                    &app,
+                    Command::Navigate {
+                        tab_id,
+                        input: to.to_string(),
+                    },
+                );
+            });
+        } else {
+            let _ = webview.navigate(to);
+        }
+    });
 }
 
 fn create_page(
@@ -220,12 +332,14 @@ fn create_page(
     tab: &TabDto,
     bounds: Bounds,
     rules: Option<(String, String)>,
+    profile: PageProfile,
     private_mode: bool,
 ) {
     let Ok(url) = tab.url.parse::<Url>() else {
         return;
     };
 
+    let permission_app = app.clone();
     let nav_app = app.clone();
     let nav_tab = tab.id.clone();
     let load_app = app.clone();
@@ -237,7 +351,7 @@ fn create_page(
 
     // Linux lädt grundsätzlich erst nach Filterinstallation. Im strikten Modus bleibt
     // die Seite auch auf Plattformen ohne nativen Filter leer, statt ungeschützt zu starten.
-    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed() && rules.is_some();
+    let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed_for(&url);
     let defer_load = cfg!(target_os = "linux") || fail_closed;
     let initial = if defer_load {
         Url::parse("about:blank").expect("gültige URL")
@@ -247,13 +361,23 @@ fn create_page(
 
     let builder = WebviewBuilder::new(page_label(&tab.id), WebviewUrl::External(initial))
         .incognito(private_mode)
-        // Webseiten erhalten grundsätzlich keine Geräte- oder Standortberechtigungen.
-        .on_permission_request(|_webview, _kind| PermissionResponse::Deny)
-        .on_navigation(move |url| allow_navigation(&nav_app, &nav_tab, url))
+        // Geräte- und Standortzugriff nur nach den Datenschutz-Schaltern.
+        // Maßgeblich ist die Website, die gerade wirklich angezeigt wird.
+        .on_permission_request(move |webview, kind| {
+            let url = webview.url().map(|url| url.to_string()).unwrap_or_default();
+            permission_response(kind, &page_profile(&permission_app, &url))
+        })
+        .on_navigation({
+            let profile = profile.clone();
+            move |url| allow_navigation(&nav_app, &nav_tab, &profile, url)
+        })
         .on_page_load(move |_webview, payload| {
-            if matches!(payload.event(), PageLoadEvent::Finished)
-                && payload.url().scheme() != "about"
-            {
+            if payload.url().scheme() == "about" {
+                return;
+            }
+            if matches!(payload.event(), PageLoadEvent::Started) {
+                page_committed(&load_app, load_tab.clone(), payload.url().to_string());
+            } else {
                 apply_later(
                     &load_app,
                     Command::FinishLoading {
@@ -288,7 +412,20 @@ fn create_page(
         });
 
     // Downloads: nur Webadressen, bereinigter Dateiname, nie überschreiben, nie automatisch öffnen.
-    let builder = builder.on_download(move |_webview, event| handle_download(&download_app, event));
+    let mut builder =
+        builder.on_download(move |_webview, event| handle_download(&download_app, event));
+    let script = profile.settings.page_script();
+    if !script.is_empty() {
+        builder = builder.initialization_script_for_all_frames(script);
+    }
+    // Linux sperrt nur die Skripte der Seite (siehe `apply_engine_settings`), damit der Browser
+    // selbst noch prüfen kann, ob eine Navigation aus einem Rahmen kam.
+    if !profile.settings.javascript_enabled && !cfg!(target_os = "linux") {
+        builder = builder.disable_javascript();
+    }
+    if profile.settings.clipboard_enabled {
+        builder = builder.enable_clipboard_access();
+    }
 
     match window.add_child(
         builder,
@@ -296,6 +433,7 @@ fn create_page(
         LogicalSize::new(bounds.width, bounds.height),
     ) {
         Ok(webview) => {
+            apply_engine_settings(&webview, &profile.settings);
             install_shields(
                 app,
                 &webview,
@@ -336,6 +474,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         }
         pages.loaded.clear();
         pages.filters.clear();
+        pages.profiles.clear();
         pages.muted.clear();
         pages.sleeping.clear();
         pages.private_mode = snapshot.private_mode;
@@ -355,6 +494,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         }
         pages.loaded.remove(&id);
         pages.filters.remove(&id);
+        pages.profiles.remove(&id);
         pages.muted.remove(&id);
         pages.last_active.remove(&id);
         pages.sleeping.remove(&id);
@@ -391,6 +531,16 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             }
         }
 
+        // Geänderte Schalter (oder eine andere Website mit Ausnahmen): Seite neu aufbauen.
+        let profile = page_profile(app, &tab.url);
+        if pages.loaded.contains_key(&tab.id) && pages.profiles.get(&tab.id) != Some(&profile) {
+            if let Some(webview) = app.get_webview(&name) {
+                let _ = webview.close();
+            }
+            pages.loaded.remove(&tab.id);
+            pages.filters.remove(&tab.id);
+        }
+
         match pages.loaded.get(&tab.id).cloned() {
             None => {
                 pages.muted.insert(tab.id.clone(), false);
@@ -402,9 +552,11 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                     tab,
                     bounds.unwrap_or_default(),
                     rules,
+                    profile.clone(),
                     snapshot.private_mode,
                 );
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
+                pages.profiles.insert(tab.id.clone(), profile);
             }
             Some(last) if last != tab.url => {
                 if let (Some(webview), Ok(url)) = (app.get_webview(&name), tab.url.parse::<Url>()) {
@@ -420,7 +572,9 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         let wanted = rules_id(&rules);
         if pages.filters.get(&tab.id) != Some(&wanted) {
             if let Some(webview) = app.get_webview(&name) {
-                let fail_closed = lock(&app.state::<AppState>().host).shields_fail_closed();
+                let fail_closed = Url::parse(&tab.url).is_ok_and(|url| {
+                    lock(&app.state::<AppState>().host).shields_fail_closed_for(&url)
+                });
                 install_shields(app, &webview, rules, None, true, fail_closed);
             }
             pages.filters.insert(tab.id.clone(), wanted);
@@ -470,7 +624,7 @@ fn set_page_muted(_webview: &Webview, _muted: bool) {}
 #[cfg(target_os = "linux")]
 fn page_plays_audio(webview: &Webview) -> bool {
     use webkit2gtk::WebViewExt;
-    let (sender, receiver) = std::sync::mpsc::channel();
+    let (sender, receiver) = mpsc::channel();
     if webview
         .with_webview(move |platform| {
             let _ = sender.send(platform.inner().is_playing_audio());
@@ -687,13 +841,42 @@ pub fn run() {
 
 /// Regeln für die Seite `tab_url` laut aktuellem Shields-Zustand des Hosts.
 fn shield_rules(app: &AppHandle, tab_url: &str) -> Option<(String, String)> {
-    let host_name = Url::parse(tab_url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_string));
+    let url = Url::parse(tab_url).ok()?;
     let state = app.state::<AppState>();
-    let json = lock(&state.host).webkit_rules(host_name.as_deref())?;
+    let json = lock(&state.host).webkit_rules(&url)?;
     Some((rules_digest(&json), json))
 }
+
+/// Engine-Einstellungen, die WebKitGTK direkt kennt. Andere Plattformen nutzen nur das
+/// Seitenskript und die Berechtigungsabfrage.
+#[cfg(target_os = "linux")]
+fn apply_engine_settings(webview: &Webview, settings: &PrivacySettings) {
+    use webkit2gtk::{
+        CookieAcceptPolicy, CookieManagerExt, SettingsExt, WebContextExt, WebViewExt,
+    };
+    let settings = settings.clone();
+    let _ = webview.with_webview(move |platform| {
+        let view = platform.inner();
+        if let Some(engine) = WebViewExt::settings(&view) {
+            engine.set_enable_javascript_markup(settings.javascript_enabled);
+            engine.set_auto_load_images(settings.images_enabled);
+            engine.set_javascript_can_open_windows_automatically(settings.popups_enabled);
+            engine.set_media_playback_requires_user_gesture(!settings.autoplay_enabled);
+            engine.set_javascript_can_access_clipboard(settings.clipboard_enabled);
+            engine.set_enable_media_stream(settings.camera_enabled || settings.microphone_enabled);
+        }
+        if let Some(cookies) = view.context().and_then(|context| context.cookie_manager()) {
+            cookies.set_accept_policy(if settings.third_party_cookies_enabled {
+                CookieAcceptPolicy::Always
+            } else {
+                CookieAcceptPolicy::NoThirdParty
+            });
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_engine_settings(_webview: &Webview, _settings: &PrivacySettings) {}
 
 fn rules_id(rules: &Option<(String, String)>) -> String {
     rules.as_ref().map(|(id, _)| id.clone()).unwrap_or_default()

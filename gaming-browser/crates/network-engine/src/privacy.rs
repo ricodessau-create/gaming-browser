@@ -53,6 +53,43 @@ impl Default for PrivacySettings {
     }
 }
 
+impl PrivacySettings {
+    /// Keine zusätzlichen Inhaltsregeln: nur Shields entscheiden.
+    pub fn unrestricted_content() -> Self {
+        Self {
+            third_party_cookies_enabled: true,
+            ..Self::default()
+        }
+    }
+
+    /// JavaScript, das vor allen Seitenskripten läuft und die Schalter durchsetzt, für die es
+    /// keine verlässliche Engine-Einstellung auf allen Plattformen gibt. Leer = nichts zu tun.
+    /// Das ist eine Hürde, keine Sandbox: Berechtigungen werden zusätzlich nativ abgelehnt.
+    pub fn page_script(&self) -> String {
+        let flags = [
+            ("cookies", !self.cookies_enabled),
+            ("popups", !self.popups_enabled),
+            ("autoplay", !self.autoplay_enabled),
+            ("clipboard", !self.clipboard_enabled),
+            ("webrtc", !self.webrtc_enabled),
+            ("fingerprint", self.fingerprinting_protection),
+        ];
+        let active: Vec<String> = flags
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(name, _)| format!("\"{name}\":true"))
+            .collect();
+        if active.is_empty() {
+            return String::new();
+        }
+        format!(
+            "({})({{{}}});",
+            include_str!("page_guard.js"),
+            active.join(",")
+        )
+    }
+}
+
 /// Optionale Website-Ausnahmen. None bedeutet: globale Vorgabe übernehmen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -122,6 +159,13 @@ impl PrivacyPolicy {
             youtube_filtering_enabled,
         );
         settings
+    }
+
+    /// Die gespeicherten Ausnahmen für die Website von `url` (leer, wenn es keine gibt).
+    pub fn overrides_for(&self, url: &Url) -> SitePrivacyOverrides {
+        http_origin(url)
+            .and_then(|origin| self.sites.get(&origin).cloned())
+            .unwrap_or_default()
     }
 
     /// Setzt oder entfernt eine Ausnahme. Nicht-Web-Origins werden abgelehnt.

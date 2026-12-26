@@ -153,9 +153,23 @@ impl Host {
         }
     }
 
-    /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen einer Seite.
-    pub fn webkit_rules(&self, first_party_host: Option<&str>) -> Option<String> {
-        self.blocker.webkit_rules(first_party_host)
+    /// Content-Blocker-Regeln (WebKit-Format) für Unterressourcen der Seite `url`.
+    pub fn webkit_rules(&self, url: &Url) -> Option<String> {
+        self.blocker
+            .page_rules(url.host_str(), &self.privacy_policy.settings_for(url))
+    }
+
+    /// „Strikt“ und Shields für diese Seite aktiv: nie ungefiltert laden.
+    pub fn shields_fail_closed_for(&self, url: &Url) -> bool {
+        self.shields_fail_closed() && self.blocker.shields_active(url.host_str())
+    }
+
+    /// Effektive Datenschutz-Schalter und ausdrückliche Ausnahmen für die Website von `url`.
+    pub fn page_privacy(&self, url: &Url) -> (PrivacySettings, SitePrivacyOverrides) {
+        (
+            self.privacy_policy.settings_for(url),
+            self.privacy_policy.overrides_for(url),
+        )
     }
 
     /// Alle Lesezeichen als Netscape-HTML.
@@ -581,6 +595,10 @@ impl Host {
             search_engine: search_engine_to_dto(self.search_engine),
             blocked_count: self.blocker.blocked_count(),
             private_mode: self.private_mode,
+            unavailable_privacy: unavailable_privacy()
+                .iter()
+                .map(|key| key.to_string())
+                .collect(),
             active_bookmarked: self
                 .state
                 .active_tab()
@@ -593,6 +611,22 @@ impl Host {
                 .map(|host| self.blocker.is_site_enabled(host)),
             active_host,
         })
+    }
+}
+
+/// Schalter ohne native Durchsetzung. Die Oberfläche darf sie nicht als wirksam darstellen.
+fn unavailable_privacy() -> &'static [&'static str] {
+    if cfg!(target_os = "linux") {
+        &["automaticDownloadsEnabled", "youtubeFilteringEnabled"]
+    } else {
+        &[
+            "automaticDownloadsEnabled",
+            "youtubeFilteringEnabled",
+            "thirdPartyCookiesEnabled",
+            "imagesEnabled",
+            "adBlockingEnabled",
+            "trackerBlockingEnabled",
+        ]
     }
 }
 

@@ -1248,3 +1248,16 @@ input:focus-visible {
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+.privacy-site summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.privacy-site[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
