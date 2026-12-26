@@ -30,3 +30,4 @@ sysinfo = { version = "0.36.1", default-features = false, features = ["system"] 
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "=3.1.0", features = ["v2_24"] }
+gtk = "0.19"

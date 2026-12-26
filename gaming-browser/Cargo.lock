@@ -69,6 +69,7 @@ dependencies = [
  "browser-host",
  "downloads",
  "game-engine",
+ "gtk",
  "ipc-contract",
  "licensing",
  "network-engine",

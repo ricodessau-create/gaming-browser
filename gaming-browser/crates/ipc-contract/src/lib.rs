@@ -112,6 +112,11 @@ pub enum Command {
         muted: bool,
     },
     /// Speicherlimit des Browsers in MB (`None` = aus).
+    /// Auf der aktiven Seite suchen (führt nur die Desktop-App aus).
+    FindInPage {
+        text: String,
+        backwards: bool,
+    },
     SetRamLimit {
         mb: Option<u64>,
     },

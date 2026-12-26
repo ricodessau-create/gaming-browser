@@ -17,12 +17,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod memory;
+mod shortcuts;
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{PageRules, PrivacySettings, SitePrivacyOverrides};
 use network_engine::{strip_tracking_params, upgrade_to_https};
+use shortcuts::Shortcut;
 use tauri::webview::{
     DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse,
     WebviewBuilder,
@@ -61,6 +63,10 @@ struct Pages {
     muted: HashMap<String, bool>,
     /// Tab-ID → letzter Zeitpunkt, an dem der Tab aktiv war.
     last_active: HashMap<String, Instant>,
+    /// Tab-ID → Zoomfaktor (fehlt = 100 %).
+    zoom: HashMap<String, f64>,
+    /// Zuletzt geschlossene Adressen für Strg+Umschalt+T (nie aus dem Privatmodus).
+    closed: Vec<String>,
     /// Schlafende Tabs: Webview geschlossen, Adresse bleibt; wird beim Aktivieren neu geladen.
     sleeping: HashSet<String>,
 }
@@ -160,6 +166,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
             reveal_in_file_manager(&dir, &name);
         }
     }
+    if let Command::FindInPage { text, backwards } = &command {
+        find_in_page(app, text, *backwards);
+    }
     if matches!(command, Command::ExportBookmarks) {
         return export_bookmarks(app);
     }
@@ -173,6 +182,10 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
         Command::Reload { tab_id } => Some(tab_id.clone()),
         _ => None,
     };
+
+    if let Command::CloseTab { tab_id } = &command {
+        remember_closed(app, tab_id);
+    }
 
     if let Some((tab_id, url)) = loaded {
         lock(&state.pages).loaded.insert(tab_id, url);
@@ -199,6 +212,180 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
     }
 
     response
+}
+
+fn remember_closed(app: &AppHandle, tab_id: &str) {
+    let state = app.state::<AppState>();
+    let url = match lock(&state.host).handle(Command::GetState) {
+        Response::State(snapshot) if !snapshot.private_mode => snapshot
+            .tabs
+            .into_iter()
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| tab.url),
+        _ => None,
+    };
+    if let Some(url) = url.filter(|url| is_web_url(url)) {
+        let mut pages = lock(&state.pages);
+        pages.closed.push(url);
+        if pages.closed.len() > 20 {
+            pages.closed.remove(0);
+        }
+    }
+}
+
+/// Führt ein Tastenkürzel aus (immer außerhalb des Tastatur-Rückrufs).
+fn run_shortcut(app: &AppHandle, shortcut: Shortcut) {
+    let app = app.clone();
+    later(move || {
+        let state = app.state::<AppState>();
+        let response = lock(&state.host).handle(Command::GetState);
+        let Response::State(snapshot) = response else {
+            return;
+        };
+        let Some(index) = snapshot.tabs.iter().position(|tab| tab.is_active) else {
+            return;
+        };
+        let tab = &snapshot.tabs[index];
+        let tab_id = tab.id.clone();
+        let count = snapshot.tabs.len();
+        let tell_ui = |name: &str| {
+            if let Some(ui) = app.get_webview(UI_LABEL) {
+                let _ = ui.set_focus();
+                let _ = app.emit_to(UI_LABEL, "shortcut", name);
+            }
+        };
+        let command = match shortcut {
+            Shortcut::NewTab => {
+                apply(&app, Command::CreateTab { url: None });
+                tell_ui("address");
+                return;
+            }
+            Shortcut::ReopenTab => {
+                let url = lock(&state.pages).closed.pop();
+                url.map(|url| Command::CreateTab { url: Some(url) })
+            }
+            Shortcut::CloseTab => Some(Command::CloseTab { tab_id }),
+            Shortcut::NextTab => Some(Command::ActivateTab {
+                tab_id: snapshot.tabs[(index + 1) % count].id.clone(),
+            }),
+            Shortcut::PreviousTab => Some(Command::ActivateTab {
+                tab_id: snapshot.tabs[(index + count - 1) % count].id.clone(),
+            }),
+            Shortcut::Reload => Some(Command::Reload { tab_id }),
+            Shortcut::Back => Some(Command::GoBack { tab_id }),
+            Shortcut::Forward => Some(Command::GoForward { tab_id }),
+            Shortcut::Bookmark => Some(Command::ToggleBookmark { tab_id }),
+            Shortcut::FocusAddress => return tell_ui("address"),
+            Shortcut::Find => return tell_ui("find"),
+            Shortcut::History => return tell_ui("history"),
+            Shortcut::ZoomIn | Shortcut::ZoomOut | Shortcut::ZoomReset => {
+                let mut pages = lock(&state.pages);
+                let current = pages.zoom.get(&tab_id).copied().unwrap_or(1.0);
+                let factor = shortcuts::zoom_step(current, shortcut);
+                pages.zoom.insert(tab_id.clone(), factor);
+                drop(pages);
+                if let Some(webview) = app.get_webview(&page_label(&tab_id)) {
+                    let _ = webview.set_zoom(factor);
+                }
+                return;
+            }
+        };
+        if let Some(command) = command {
+            apply(&app, command);
+            focus_active(&app);
+        }
+    });
+}
+
+/// Gibt der sichtbaren Seite (sonst der Oberfläche) den Fokus, damit das nächste Kürzel
+/// nicht in einer geschlossenen oder versteckten Webview landet.
+fn focus_active(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let response = lock(&state.host).handle(Command::GetState);
+    let Response::State(snapshot) = response else {
+        return;
+    };
+    let page = snapshot
+        .active_tab_id
+        .and_then(|id| app.get_webview(&page_label(&id)));
+    if let Some(webview) = page.or_else(|| app.get_webview(UI_LABEL)) {
+        let _ = webview.set_focus();
+    }
+}
+
+/// Hängt die Tastenkürzel an eine Webview (Oberfläche wie Webseite).
+#[cfg(target_os = "linux")]
+fn install_shortcuts(app: &AppHandle, webview: &Webview) {
+    use gtk::prelude::WidgetExt;
+    let app = app.clone();
+    let _ = webview.with_webview(move |platform| {
+        platform.inner().connect_key_press_event(move |_, event| {
+            let state = event.state();
+            let key = event.keyval().name().map(|name| name.to_lowercase());
+            let shortcut = key.as_deref().and_then(|key| {
+                let key = match key {
+                    "iso_left_tab" => "tab",
+                    "plus" | "kp_add" => "+",
+                    "equal" => "=",
+                    "minus" | "kp_subtract" => "-",
+                    "kp_0" => "0",
+                    other => other,
+                };
+                shortcuts::from_key(
+                    state.contains(gtk::gdk::ModifierType::CONTROL_MASK),
+                    state.contains(gtk::gdk::ModifierType::SHIFT_MASK),
+                    state.contains(gtk::gdk::ModifierType::MOD1_MASK),
+                    key,
+                )
+            });
+            match shortcut {
+                Some(shortcut) => {
+                    run_shortcut(&app, shortcut);
+                    gtk::glib::Propagation::Stop
+                }
+                None => gtk::glib::Propagation::Proceed,
+            }
+        });
+    });
+}
+
+#[cfg(windows)]
+fn install_shortcuts(app: &AppHandle, webview: &Webview) {
+    let app = app.clone();
+    let _ = webview.with_webview(move |platform| {
+        let handler = move |ctrl, shift, alt, key: &str| {
+            let shortcut = shortcuts::from_key(ctrl, shift, alt, key);
+            if let Some(shortcut) = shortcut {
+                run_shortcut(&app, shortcut);
+            }
+            shortcut.is_some()
+        };
+        if let Err(error) = webkit_filter::install_keys(&platform.controller(), handler) {
+            eprintln!("Tastenkürzel nicht verfügbar: {error}");
+        }
+    });
+}
+
+/// macOS: die Oberfläche behandelt ihre eigenen Kürzel; auf Webseiten noch nicht.
+#[cfg(not(any(target_os = "linux", windows)))]
+fn install_shortcuts(_app: &AppHandle, _webview: &Webview) {}
+
+/// Sucht `text` auf der aktiven Seite (markiert den nächsten Treffer).
+fn find_in_page(app: &AppHandle, text: &str, backwards: bool) {
+    let state = app.state::<AppState>();
+    let response = lock(&state.host).handle(Command::GetState);
+    let Response::State(snapshot) = response else {
+        return;
+    };
+    let Some(webview) = snapshot
+        .active_tab_id
+        .and_then(|id| app.get_webview(&page_label(&id)))
+    else {
+        return;
+    };
+    if let Ok(needle) = serde_json::to_string(text) {
+        let _ = webview.eval(format!("window.find({needle}, false, {backwards}, true)"));
+    }
 }
 
 fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
@@ -443,6 +630,7 @@ fn create_page(
     ) {
         Ok(webview) => {
             apply_engine_settings(&webview, &profile.settings);
+            install_shortcuts(app, &webview);
             install_shields(
                 app,
                 &webview,
@@ -507,6 +695,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         pages.muted.remove(&id);
         pages.last_active.remove(&id);
         pages.sleeping.remove(&id);
+        pages.zoom.remove(&id);
     }
 
     let bounds = pages.bounds;
@@ -564,6 +753,11 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                     profile.clone(),
                     snapshot.private_mode,
                 );
+                if let Some(factor) = pages.zoom.get(&tab.id)
+                    && let Some(webview) = app.get_webview(&name)
+                {
+                    let _ = webview.set_zoom(*factor);
+                }
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
                 pages.profiles.insert(tab.id.clone(), profile);
             }
@@ -869,13 +1063,14 @@ pub fn run() {
             // die UI-Webview. Deshalb gelten die Download-Regeln hier und auf den Seiten-Webviews
             // (die z. B. im Privatmodus einen eigenen Kontext haben).
             let ui_app = app.handle().clone();
-            window.add_child(
+            let ui = window.add_child(
                 WebviewBuilder::new(UI_LABEL, WebviewUrl::App("index.html".into()))
                     .auto_resize()
                     .on_download(move |_webview, event| handle_download(&ui_app, event)),
                 LogicalPosition::new(0.0, 0.0),
                 size,
             )?;
+            install_shortcuts(app.handle(), &ui);
 
             // Nur Debug-Builds: Startadresse für den automatischen Test (scripts/smoke.py).
             if cfg!(debug_assertions) {
