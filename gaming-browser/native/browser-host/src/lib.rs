@@ -28,6 +28,8 @@ pub struct Host {
     session_path: Option<PathBuf>,
     /// Nur im Speicher; wird nie gesichert.
     private_mode: bool,
+    /// Stand vor dem Privatmodus; wird beim Verlassen wiederhergestellt.
+    before_private: Option<(BrowserState, PrivacyPolicy)>,
     library: Library,
     library_path: Option<PathBuf>,
     privacy_path: Option<PathBuf>,
@@ -105,6 +107,7 @@ impl Host {
             edition,
             session_path,
             private_mode: false,
+            before_private: None,
             library,
             library_path,
             privacy_path,
@@ -658,6 +661,14 @@ impl Host {
             }
 
             Command::SetPrivateMode { enabled } => {
+                // Private Tabs, ihr Zurück-Verlauf und Ausnahmen dürfen nicht ins normale
+                // Surfen (und damit auf die Platte) wandern.
+                if enabled && !self.private_mode {
+                    self.before_private = Some((self.state.clone(), self.privacy_policy.clone()));
+                } else if !enabled && let Some((state, policy)) = self.before_private.take() {
+                    self.state = state;
+                    self.privacy_policy = policy;
+                }
                 self.private_mode = enabled;
             }
 
@@ -1194,6 +1205,46 @@ mod tests {
 
         let closed = state_of(host.handle(Command::CloseTab { tab_id: second }));
         assert_eq!(closed.tabs.len(), 1);
+    }
+
+    #[test]
+    fn leaving_private_mode_discards_private_tabs_and_policy_changes() {
+        let dir = std::env::temp_dir().join(format!("andromeda-leak-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        let id = active_id(&mut host);
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "https://vorher.example/".into(),
+        });
+        let before = host.privacy_policy.clone();
+
+        host.handle(Command::SetPrivateMode { enabled: true });
+        // Erneutes Einschalten darf den gemerkten Stand nicht überschreiben.
+        host.handle(Command::Navigate {
+            tab_id: id.clone(),
+            input: "https://geheim.example/".into(),
+        });
+        host.handle(Command::SetPrivateMode { enabled: true });
+        host.handle(Command::CreateTab {
+            url: Some("https://geheim-zwei.example/".into()),
+        });
+        let mut settings = before.global.clone();
+        settings.javascript_enabled = false;
+        host.handle(Command::SetGlobalPrivacySettings { settings });
+        host.handle(Command::SetPrivateMode { enabled: false });
+
+        let state = state_of(host.handle(Command::GetState));
+        assert_eq!(state.tabs.len(), 1);
+        assert_eq!(state.tabs[0].url, "https://vorher.example/");
+        assert_eq!(host.privacy_policy, before);
+        host.handle(Command::Navigate {
+            tab_id: id,
+            input: "https://danach.example/".into(),
+        });
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("geheim"), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
