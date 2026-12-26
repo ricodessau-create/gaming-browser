@@ -1,4 +1,4 @@
-/* eslint-disable no-empty */
+/* eslint-disable @typescript-eslint/no-unused-expressions, @typescript-eslint/no-unused-vars */
 /* global document, CSSStyleSheet */
 // Blendet Werbeflächen und Cookie-Banner nur aus. Es wird nichts angeklickt, also auch
 // keine Einwilligung erteilt.
