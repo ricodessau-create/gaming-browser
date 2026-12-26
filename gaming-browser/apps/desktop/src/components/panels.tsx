@@ -99,20 +99,69 @@ export function GamePanel({ state, send }: PanelProps) {
           : "Schaltet sich auf bekannten Spieleseiten automatisch ein."}
       </p>
 
+      <p className="panel-help">
+        Das Speicherlimit stellst du im Ressourcenmonitor ein. CPU- und Netzwerk-Limit sind noch
+        nicht verfügbar.
+      </p>
+    </div>
+  );
+}
+
+const RAM_LIMITS = [512, 1024, 2048, 3072, 4096, 6144, 8192];
+
+export function ResourcePanel({ state, send }: PanelProps) {
+  const sleeping = state.tabs.filter((tab) => tab.isSleeping).length;
+  const over =
+    state.ramLimitMb !== null && state.memoryMb !== null && state.memoryMb > state.ramLimitMb;
+
+  return (
+    <div className="panel">
+      <div className="panel-heading">
+        <MemoryStick size={18} />
+        <strong>Ressourcenmonitor</strong>
+      </div>
+
       <div className="limit-grid">
         <div className="limit">
           <MemoryStick size={16} />
-          <span>RAM-Limit</span>
-          <strong>{enabled && state.gameRamLimitMb !== null ? `${state.gameRamLimitMb} MB` : "–"}</strong>
+          <span>Speicher</span>
+          <strong>{state.memoryMb === null ? "–" : `${state.memoryMb} MB`}</strong>
         </div>
         <div className="limit">
           <Cpu size={16} />
-          <span>CPU-Limit</span>
+          <span>Schlafende Tabs</span>
           <strong>
-            {enabled && state.gameCpuLimitPercent !== null ? `${state.gameCpuLimitPercent} %` : "–"}
+            {sleeping} / {state.tabs.length}
           </strong>
         </div>
       </div>
+
+      <label className="panel-field">
+        <span>RAM-Limit</span>
+        <select
+          value={state.ramLimitMb ?? ""}
+          onChange={(event) =>
+            void send({
+              type: "setRamLimit",
+              payload: { mb: event.target.value ? Number(event.target.value) : null }
+            })
+          }
+        >
+          <option value="">Aus</option>
+          {RAM_LIMITS.map((mb) => (
+            <option key={mb} value={mb}>
+              {mb < 1024 ? `${mb} MB` : `${mb / 1024} GB`}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <p className="panel-help">
+        Über dem Limit schlafen die am längsten ungenutzten Tabs nacheinander ein. Aktive,
+        angeheftete, Spiele- und Ton-Tabs bleiben wach, deshalb kann der Verbrauch darüber liegen.
+        Eingaben in schlafenden Tabs gehen verloren.
+      </p>
+      {over && <small role="status">Aktuell über dem Limit.</small>}
     </div>
   );
 }

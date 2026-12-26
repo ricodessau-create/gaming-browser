@@ -78,7 +78,12 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] StevenBlack/hosts (MIT, `crates/network-engine/lists/`, ~49.000 Domains) zählt zum Werbeblocker; Regeln werden zwischengespeichert, übersetzte WebKit-Filter von der Platte geladen. Erster Start mit neuer Regelkombination ~3–5 s langsamer (Debug, Linux), danach sofort.
 - [x] Lokal unter Linux geprüft (Tests, Smoke-Test). Windows ungeprüft, da Actions-Kontingent bis 01.01.2027 leer.
 - [ ] Liste automatisch aktualisieren; EasyList/EasyPrivacy, kosmetische Filter.
-- [ ] Als Nächstes: RAM-Limiter + Ressourcenmonitor (wie Opera GX).
+
+## Schritt 37 – RAM-Limiter und Ressourcenmonitor (26.12.2026)
+
+- [x] `Command::SetRamLimit` (Datei `ramlimit` neben der Sitzung), Speicher per `sysinfo`/PSS (`native/desktop/src/memory.rs`), über dem Limit schläft je 5 s der am längsten ungenutzte erlaubte Tab. Debug: `ANDROMEDA_RAM_MB`.
+- [x] Ressourcenmonitor-Panel; CPU-Anzeige im Game Mode entfernt (wurde nie durchgesetzt).
+- [x] Unter Linux live geprüft (3 von 4 Tabs eingeschlafen). Windows ungeprüft; macOS misst nicht (`memoryMb = null`).
 
 ## Struktur
 - Projektordner: `gaming-browser/` (Cargo-Workspace + Vite/React/TS). Alle Crates `#![forbid(unsafe_code)]`.

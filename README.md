@@ -59,6 +59,7 @@ IPC-Vertrag, UI mit Shields-, Game-Mode- und Einstellungs-Panel.
    zusätzlich „Drittanbieter-Cookies“ (in den Einstellungen gesperrt). Der „blockiert“-Zähler bleibt 0.
    Sperrliste: rund 49.000 Adressen aus [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT).
    **Installer:** GitHub → Actions → „Andromeda Installer“ → letzter Lauf → Artifacts (unsigniert).
+   **RAM-Limiter und Ressourcenmonitor** sind da (Windows ungeprüft, macOS ohne Messung).
 2. **Erweiterungen** (Chrome Web Store / Firefox-Add-ons), **Sync**, **Passwortmanager**,
    **Lesezeichen, Verlauf, Downloads** (in der UI als „Folgt" deaktiviert).
 3. **Opera-GX-Extras:** CPU-/Netzwerk-Limiter erzwingen (Policy existiert, Durchsetzung braucht

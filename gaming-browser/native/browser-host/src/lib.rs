@@ -31,6 +31,9 @@ pub struct Host {
     library: Library,
     library_path: Option<PathBuf>,
     privacy_path: Option<PathBuf>,
+    /// Speicherlimit in MB; steht als reine Zahl in `ramlimit` neben der Sitzung.
+    ram_limit_mb: Option<u64>,
+    ram_limit_path: Option<PathBuf>,
     privacy_policy: PrivacyPolicy,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
@@ -69,6 +72,9 @@ impl Host {
         let privacy_path = session_path
             .as_ref()
             .map(|path| path.with_file_name("privacy.json"));
+        let ram_limit_path = privacy_path
+            .as_ref()
+            .map(|path| path.with_file_name("ramlimit"));
         let privacy_policy = privacy_path
             .as_deref()
             .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
@@ -85,6 +91,11 @@ impl Host {
             library,
             library_path,
             privacy_path,
+            ram_limit_mb: ram_limit_path
+                .as_ref()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .and_then(|text| text.trim().parse().ok()),
+            ram_limit_path,
             privacy_policy,
             library_revision: 0,
             downloads: Vec::new(),
@@ -452,6 +463,16 @@ impl Host {
                     .map_err(|e| e.to_string())?;
             }
 
+            Command::SetRamLimit { mb } => {
+                self.ram_limit_mb = mb.map(|mb| mb.clamp(512, 65_536));
+                if let (false, Some(path)) = (self.private_mode, &self.ram_limit_path) {
+                    let text = self
+                        .ram_limit_mb
+                        .map(|mb| mb.to_string())
+                        .unwrap_or_default();
+                    let _ = std::fs::write(path, text);
+                }
+            }
             Command::SetGameMode { enabled } => {
                 if !self.edition.allows(Feature::GameMode) {
                     return Err("Game Mode ist in dieser Edition nicht verfügbar".into());
@@ -611,6 +632,8 @@ impl Host {
             search_engine: search_engine_to_dto(self.search_engine),
             blocked_count: self.blocker.blocked_count(),
             private_mode: self.private_mode,
+            ram_limit_mb: self.ram_limit_mb,
+            memory_mb: None,
             unavailable_privacy: unavailable_privacy()
                 .iter()
                 .map(|key| key.to_string())
@@ -753,6 +776,22 @@ mod tests {
         state_of(host.handle(Command::GetState))
             .active_tab_id
             .unwrap()
+    }
+
+    #[test]
+    fn ram_limit_is_clamped_and_restored() {
+        let dir = std::env::temp_dir().join(format!("andromeda-ram-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let session = dir.join("session.json");
+        let mut first = Host::new(Some(session.clone()), Edition::Free);
+        let state = state_of(first.handle(Command::SetRamLimit { mb: Some(1) }));
+        assert_eq!(state.ram_limit_mb, Some(512));
+        let mut second = Host::new(Some(session), Edition::Free);
+        let state = state_of(second.handle(Command::GetState));
+        assert_eq!(state.ram_limit_mb, Some(512));
+        let state = state_of(second.handle(Command::SetRamLimit { mb: None }));
+        assert_eq!(state.ram_limit_mb, None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
