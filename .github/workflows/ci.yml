@@ -4,11 +4,11 @@ on:
   push:
     branches:
       - main
-      - "work/**"
-      - "claude/**"
+    paths: ["gaming-browser/**", ".github/workflows/ci.yml"]
   pull_request:
     branches:
       - main
+    paths: ["gaming-browser/**", ".github/workflows/ci.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,10 +25,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-24.04
-          - windows-latest
-          - macos-latest
+        # macOS nur bei manuellem Start (teuerste Minuten).
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
 
     steps:
       - name: Checkout
