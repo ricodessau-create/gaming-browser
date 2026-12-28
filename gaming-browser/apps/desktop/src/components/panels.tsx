@@ -4,6 +4,7 @@ import { AlertTriangle, Bookmark, Download, FolderOpen, History, Trash2, X } fro
 import { Cpu, Gamepad2, MemoryStick, Shield, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
 import type { BookmarkItem, Command, HistoryItem, PrivacyPolicy, PrivacySettings, SearchEngine, ShieldsLevel, StateDto } from "../bridge/contract";
 import { sendCommand } from "../bridge/transport";
+import { currentTheme, setSounds, setTheme, soundsEnabled, THEMES, type ThemeId } from "../lib/look";
 
 type PanelProps = {
   state: StateDto;
@@ -288,6 +289,77 @@ const PRIVACY_CONTROLS: Array<{ key: keyof PrivacySettings; label: string; detai
   { key: "youtubeFilteringEnabled", label: "YouTube-Filter", detail: "Überspringt Videowerbung; keine Garantie gegen jede Werbung." }
 ];
 
+function LookSettings() {
+  const [theme, setThemeState] = useState<ThemeId>(currentTheme);
+  const [sounds, setSoundsState] = useState(soundsEnabled);
+
+  return (
+    <>
+      <label className="panel-field">
+        <span>Farbthema</span>
+        <select
+          value={theme}
+          onChange={(event) => {
+            const next = event.target.value as ThemeId;
+            setTheme(next);
+            setThemeState(next);
+          }}
+        >
+          {THEMES.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="panel-field">
+        <span>Klick-Sounds</span>
+        <select
+          value={sounds ? "on" : "off"}
+          onChange={(event) => {
+            const next = event.target.value === "on";
+            setSounds(next);
+            setSoundsState(next);
+          }}
+        >
+          <option value="off">Aus</option>
+          <option value="on">An</option>
+        </select>
+      </label>
+    </>
+  );
+}
+
+function Cleanup({ send }: Pick<PanelProps, "send">) {
+  const [done, setDone] = useState("");
+
+  return (
+    <div className="cleanup">
+      <strong>Aufräumen</strong>
+      <button
+        className="panel-button"
+        onClick={() => {
+          void send({ type: "clearCache" });
+          setDone("Zwischenspeicher wird geleert.");
+        }}
+      >
+        Zwischenspeicher leeren
+      </button>
+      <button
+        className="panel-button"
+        onClick={() => {
+          void send({ type: "pruneHistory", payload: { days: 30 } });
+          setDone("Verlauf älter als 30 Tage gelöscht.");
+        }}
+      >
+        Alten Verlauf löschen (älter als 30 Tage)
+      </button>
+      <p className="panel-help">Anmeldungen und Lesezeichen bleiben erhalten.</p>
+      {done && <small role="status">{done}</small>}
+    </div>
+  );
+}
+
 export function SettingsPanel({ state, send }: PanelProps) {
   const [privacy, setPrivacy] = useState<PrivacyPolicy | null>(null);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
@@ -345,6 +417,9 @@ export function SettingsPanel({ state, send }: PanelProps) {
       <div className="panel-heading">
         <strong>Einstellungen</strong>
       </div>
+
+      <LookSettings />
+      <Cleanup send={send} />
 
       <label className="panel-field">
         <span>Suchmaschine</span>

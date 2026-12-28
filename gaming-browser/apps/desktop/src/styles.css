@@ -1383,3 +1383,10 @@ input:focus-visible {
   background: #1b2340;
   color: #eef1ff;
 }
+
+.cleanup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}

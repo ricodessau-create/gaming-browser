@@ -404,6 +404,13 @@ impl Library {
         Ok(())
     }
 
+    /// Entfernt Besuche vor `cutoff` (Sekunden seit 1970) und liefert deren Anzahl.
+    pub fn prune_history(&mut self, cutoff: u64) -> usize {
+        let before = self.history.len();
+        self.history.retain(|entry| entry.visited_at >= cutoff);
+        before - self.history.len()
+    }
+
     pub fn clear_history(&mut self) {
         self.history.clear();
     }
@@ -576,6 +583,16 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prune_history_removes_only_old_visits() {
+        let mut library = Library::default();
+        library.record_visit("https://alt.example/", "alt", 10);
+        library.record_visit("https://neu.example/", "neu", 100);
+        assert_eq!(library.prune_history(50), 1);
+        assert_eq!(library.history().len(), 1);
+        assert_eq!(library.history()[0].title, "neu");
+    }
 
     fn temp_path(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("andromeda-lib-{}-{name}", Uuid::new_v4()))
