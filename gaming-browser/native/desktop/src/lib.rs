@@ -20,6 +20,7 @@ mod memory;
 mod shortcuts;
 mod transfers;
 mod updates;
+mod usage;
 
 use browser_host::Host;
 use ipc_contract::{Command, Response, StateDto, TabDto};
@@ -141,6 +142,8 @@ const SLEEP_AFTER: Duration = Duration::from_secs(10 * 60);
 struct AppState {
     /// Zuletzt gemessener Speicherverbrauch in MB (0 = unbekannt).
     memory_mb: AtomicU64,
+    /// Verbrauch je Tab (nur Windows gefüllt).
+    usage: Mutex<usage::Meter>,
     /// Blockierte Anfragen der geladenen Seite je Webview (nur Windows zählbar).
     blocked: Mutex<HashMap<String, u32>>,
     host: Mutex<Host>,
@@ -490,9 +493,19 @@ fn fill_password(app: &AppHandle, id: &str) {
 fn mark_sleeping_tabs(app: &AppHandle, snapshot: &mut StateDto) {
     let state = app.state::<AppState>();
     let pages = lock(&state.pages);
+    let meter = lock(&state.usage);
     for tab in &mut snapshot.tabs {
         tab.is_sleeping = pages.sleeping.contains(&tab.id);
+        if let Some(usage) = meter
+            .current
+            .get(&tab.id)
+            .filter(|_| pages.loaded.contains_key(&tab.id))
+        {
+            tab.heap_mb = Some(usage.heap_mb);
+            tab.cpu_percent = Some(usage.cpu_percent);
+        }
     }
+    drop(meter);
     snapshot.memory_mb = Some(state.memory_mb.load(Ordering::Relaxed)).filter(|mb| *mb > 0);
     // Nur der Windows-Filter sieht jede Anfrage; WebKit meldet seine Sperren nicht.
     snapshot.page_blocked = snapshot
@@ -1019,9 +1032,37 @@ fn should_sleep(
     !is_active && !is_pinned && !plays_audio && !is_game_tab && idle >= limit
 }
 
+/// Fragt jede geladene Seite nach ihrem Verbrauch; die Antworten kommen nachträglich
+/// im Hauptthread an und erscheinen mit dem nächsten Zustand in der Oberfläche.
+#[cfg(windows)]
+fn measure_tabs(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let ids: HashSet<String> = lock(&state.pages).loaded.keys().cloned().collect();
+    lock(&state.usage).retain(|id| ids.contains(id));
+    for id in ids {
+        let Some(webview) = app.get_webview(&page_label(&id)) else {
+            continue;
+        };
+        let app = app.clone();
+        let _ = webview.with_webview(move |platform| {
+            let done = move |json: String| {
+                let state = app.state::<AppState>();
+                lock(&state.usage).record(&id, &json, Instant::now());
+            };
+            if let Err(error) = webkit_filter::page_metrics(&platform.controller(), done) {
+                eprintln!("Messung fehlgeschlagen: {error}");
+            }
+        });
+    }
+}
+
+#[cfg(not(windows))]
+fn measure_tabs(_app: &AppHandle) {}
+
 /// Schaltet lange ungenutzte Hintergrund-Tabs in den Schlaf (Webview schließen, Adresse behalten).
 fn sleep_idle_tabs(app: &AppHandle, limit: Duration) {
     let state = app.state::<AppState>();
+    measure_tabs(app);
     let _serial = lock(&state.serial);
     let memory = memory::used_mb();
     state
@@ -1186,6 +1227,7 @@ pub fn run() {
             app.manage(AppState {
                 pending_downloads: Mutex::new(HashMap::new()),
                 memory_mb: AtomicU64::new(0),
+                usage: Mutex::new(usage::Meter::default()),
                 blocked: Mutex::new(HashMap::new()),
                 host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
                 pages: Mutex::new(Pages::default()),

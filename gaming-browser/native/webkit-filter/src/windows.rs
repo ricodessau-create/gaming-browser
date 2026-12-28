@@ -221,16 +221,43 @@ pub fn set_limits(
     )
 }
 
+/// Liefert die Messwerte der Seite (`Performance.getMetrics`) als JSON.
+pub fn page_metrics(
+    controller: &ICoreWebView2Controller,
+    done: impl FnOnce(String) + 'static,
+) -> windows::core::Result<()> {
+    // SAFETY: lebendes COM-Objekt im UI-Thread.
+    let core = unsafe { controller.CoreWebView2()? };
+    call_devtools(&core, "Performance.enable", "{}", |_| {})?;
+    call_devtools_json(&core, "Performance.getMetrics", "{}", move |result| {
+        if let Ok(json) = result {
+            done(json);
+        }
+    })
+}
+
 fn call_devtools(
     core: &ICoreWebView2,
     method: &str,
     parameters: &str,
     done: impl FnOnce(windows::core::Result<()>) + 'static,
 ) -> windows::core::Result<()> {
-    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, _| {
-        done(result);
-        Ok(())
-    }));
+    call_devtools_json(core, method, parameters, move |result| {
+        done(result.map(drop))
+    })
+}
+
+fn call_devtools_json(
+    core: &ICoreWebView2,
+    method: &str,
+    parameters: &str,
+    done: impl FnOnce(windows::core::Result<String>) + 'static,
+) -> windows::core::Result<()> {
+    let handler =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+            done(result.map(|()| json));
+            Ok(())
+        }));
     // SAFETY: lebendes COM-Objekt im UI-Thread; die Texte leben bis zum Ende des Aufrufs.
     unsafe {
         core.CallDevToolsProtocolMethod(

@@ -814,6 +814,8 @@ impl Host {
                 .tabs
                 .iter()
                 .map(|tab| TabDto {
+                    heap_mb: None,
+                    cpu_percent: None,
                     id: tab.id.to_string(),
                     title: tab.title.clone(),
                     url: tab.url.clone(),

@@ -74,6 +74,8 @@ export type TabDto = {
   isPinned: boolean;
   isMuted: boolean;
   isSleeping: boolean;
+  heapMb: number | null;
+  cpuPercent: number | null;
   canGoBack: boolean;
   canGoForward: boolean;
   isLoading: boolean;

@@ -249,6 +249,10 @@ pub struct BookmarkDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TabDto {
+    /// JavaScript-Speicher der Seite in MB (nur Windows).
+    pub heap_mb: Option<u32>,
+    /// Rechenzeit der Seite in Prozent eines Kerns seit der letzten Messung (nur Windows).
+    pub cpu_percent: Option<u8>,
     pub id: String,
     pub title: String,
     pub url: String,
@@ -344,6 +348,8 @@ mod tests {
     #[test]
     fn tab_dto_serializes_sleeping_state_as_camel_case() {
         let tab = TabDto {
+            heap_mb: None,
+            cpu_percent: None,
             id: "tab-1".into(),
             title: "Example".into(),
             url: "https://example.com".into(),
