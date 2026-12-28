@@ -498,6 +498,16 @@ impl Host {
                 self.library_changed();
             }
 
+            // Den Zwischenspeicher gehört der Engine; die Desktop-App leert ihn.
+            Command::ClearCache => {}
+
+            Command::PruneHistory { days } => {
+                let cutoff = now_secs().saturating_sub(u64::from(days) * 86_400);
+                if self.library.prune_history(cutoff) > 0 {
+                    self.library_changed();
+                }
+            }
+
             Command::ClearHistory => {
                 self.library.clear_history();
                 self.library_changed();

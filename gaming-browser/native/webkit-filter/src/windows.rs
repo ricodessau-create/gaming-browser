@@ -236,6 +236,17 @@ pub fn page_metrics(
     })
 }
 
+/// Leert den HTTP-Zwischenspeicher des Profils; Cookies und Anmeldungen bleiben.
+pub fn clear_cache(controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
+    // SAFETY: lebendes COM-Objekt im UI-Thread.
+    let core = unsafe { controller.CoreWebView2()? };
+    call_devtools(&core, "Network.clearBrowserCache", "{}", |result| {
+        if let Err(error) = result {
+            eprintln!("Zwischenspeicher nicht geleert: {error}");
+        }
+    })
+}
+
 fn call_devtools(
     core: &ICoreWebView2,
     method: &str,

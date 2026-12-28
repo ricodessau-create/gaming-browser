@@ -188,6 +188,15 @@ Beginn des Gaming-Pakets (Reihenfolge: Limiter, Hot-Tabs-Killer, Seitenleiste Tw
 - [x] Eigene native Webview links neben dem Tab (`side-*`), gleicher Schutz wie Tabs, keine IPC; läuft versteckt weiter, wenn geschlossen.
 - [x] Unter Linux in Xvfb geprüft: Öffnen und Schließen, Smoke-Test grün. Die Dienste selbst sind nicht geprüft (kein Zugriff aus der Umgebung), Windows nur Compile-Check.
 
+## Schritt 54 – Aufräumen, Farbthemen, Klick-Sounds (28.12.2026). Gaming-Paket damit vollständig gebaut
+
+- [x] Einstellungen: Zwischenspeicher leeren (`ClearCache`, Anmeldungen bleiben; Linux und Windows, macOS wirkungslos) und Verlauf älter als 30 Tage löschen (`PruneHistory`).
+- [x] Vier Farbthemen (Farbdrehung der Oberfläche, `apps/desktop/src/lib/look.ts`; auch Statusfarben drehen mit) und erzeugte Klick-Sounds, standardmäßig aus.
+- [x] In Xvfb geprüft: Panel, Themenwechsel, Smoke-Test. Ton und Windows-Verhalten nicht geprüft.
+- [ ] macOS: Knopf „Zwischenspeicher leeren“ ausblenden oder umsetzen (mit den macOS-Lücken).
+
+Nächstes: (1) Auto-Updater und Download über die Homepage, (2) Sync als verschlüsselte Export-/Importdatei, (3) Erweiterungen prüfen, (4) macOS-Lücken, (5) CI ab 01.01.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.

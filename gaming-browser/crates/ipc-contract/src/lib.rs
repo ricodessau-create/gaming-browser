@@ -94,6 +94,12 @@ pub enum Command {
         id: String,
     },
     ClearHistory,
+    /// Verlaufseinträge löschen, die älter als `days` Tage sind.
+    PruneHistory {
+        days: u32,
+    },
+    /// Nur den Zwischenspeicher leeren; Anmeldungen bleiben (führt die Desktop-App aus).
+    ClearCache,
     /// Verlauf und Lesezeichen abrufen (Antwort: `library`).
     GetLibrary,
     /// Adressleisten-Vorschläge aus Lesezeichen und Verlauf (Antwort: `suggestions`).

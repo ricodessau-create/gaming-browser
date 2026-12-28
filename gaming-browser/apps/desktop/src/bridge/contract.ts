@@ -54,6 +54,8 @@ export type Command =
   | { type: "removeBookmark"; payload: { id: string } }
   | { type: "removeHistoryEntry"; payload: { id: string } }
   | { type: "clearHistory" }
+  | { type: "pruneHistory"; payload: { days: number } }
+  | { type: "clearCache" }
   | { type: "getLibrary" }
   | { type: "suggest"; payload: { query: string } }
   | { type: "reload"; payload: { tabId: string } }

@@ -208,6 +208,11 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
             let _ = webview.clear_all_browsing_data();
         }
     }
+    if matches!(command, Command::ClearCache)
+        && let Some(webview) = app.get_webview(UI_LABEL)
+    {
+        clear_cache(&webview);
+    }
     let reload_tab = match &command {
         Command::Reload { tab_id } => Some(tab_id.clone()),
         _ => None,
@@ -1052,6 +1057,29 @@ fn set_page_limits(webview: &Webview, (cpu, mbit): (Option<u8>, Option<u32>)) {
 
 #[cfg(not(windows))]
 fn set_page_limits(_webview: &Webview, _limits: (Option<u8>, Option<u32>)) {}
+
+#[cfg(windows)]
+fn clear_cache(webview: &Webview) {
+    let _ = webview.with_webview(move |platform| {
+        if let Err(error) = webkit_filter::clear_cache(&platform.controller()) {
+            eprintln!("Zwischenspeicher nicht geleert: {error}");
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn clear_cache(webview: &Webview) {
+    use webkit2gtk::{WebContextExt, WebViewExt};
+    let _ = webview.with_webview(|platform| {
+        if let Some(context) = platform.inner().context() {
+            context.clear_cache();
+        }
+    });
+}
+
+/// macOS: nur „alles löschen“ vorhanden (siehe Oberfläche).
+#[cfg(not(any(target_os = "linux", windows)))]
+fn clear_cache(_webview: &Webview) {}
 
 /// Spielt die Seite gerade Ton ab? Im Zweifel `true`, damit nie ein laufender Tab einschläft.
 #[cfg(target_os = "linux")]
