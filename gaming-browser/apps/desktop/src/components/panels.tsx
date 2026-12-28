@@ -117,6 +117,43 @@ export function GamePanel({ state, send }: PanelProps) {
 
 const RAM_LIMITS = [512, 1024, 2048, 3072, 4096, 6144, 8192];
 
+/** Die hungrigsten Tabs zuerst; ein Klick schließt. */
+function HotTabs({ state, send }: PanelProps) {
+  const measured = state.tabs.some((tab) => tab.heapMb !== null);
+  const tabs = [...state.tabs].sort(
+    (a, b) => (b.cpuPercent ?? -1) - (a.cpuPercent ?? -1) || (b.heapMb ?? -1) - (a.heapMb ?? -1)
+  );
+
+  return (
+    <div className="panel-field">
+      <span>Hot Tabs</span>
+      {tabs.map((tab) => (
+        <div className="hot-tab" key={tab.id}>
+          <span title={tab.url}>{tab.title}</span>
+          <small>
+            {tab.isSleeping
+              ? "schläft"
+              : tab.heapMb !== null
+                ? `CPU ${tab.cpuPercent} % · JS ${tab.heapMb} MB`
+                : "–"}
+          </small>
+          <button
+            aria-label={`${tab.title} schließen`}
+            onClick={() => void send({ type: "closeTab", payload: { tabId: tab.id } })}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+      <p className="panel-help">
+        {measured
+          ? "Gemessen werden Rechenzeit und JavaScript-Speicher je Seite, ohne Grafik und Videos."
+          : "Die Messung je Tab gibt es bisher nur unter Windows."}
+      </p>
+    </div>
+  );
+}
+
 export function ResourcePanel({ state, send }: PanelProps) {
   const sleeping = state.tabs.filter((tab) => tab.isSleeping).length;
   const over =
@@ -143,6 +180,8 @@ export function ResourcePanel({ state, send }: PanelProps) {
           </strong>
         </div>
       </div>
+
+      <HotTabs state={state} send={send} />
 
       <label className="panel-field">
         <span>RAM-Limit</span>

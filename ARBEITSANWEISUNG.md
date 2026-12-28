@@ -177,6 +177,12 @@ Beginn des Gaming-Pakets (Reihenfolge: Limiter, Hot-Tabs-Killer, Seitenleiste Tw
 - [x] Beide Befehle gegen Chrome getestet (CPU und Download messbar gebremst, bleibt nach Seitenwechsel, Aufheben wirkt). Tests, Clippy, tsc, Lint, Build und Windows-Compile-Check grün.
 - [ ] Nicht unter echtem Windows/WebView2 geprüft. Vermutlich nicht erfasst: Frames fremder Herkunft, Worker, GPU, Videodekodierung, Datei-Downloads.
 
+## Schritt 52 – Hot-Tabs-Killer (28.12.2026)
+
+- [x] Ressourcen-Panel listet alle Tabs, hungrigste zuerst, je mit Schließen-Knopf.
+- [x] Windows: alle 5 s `Performance.getMetrics` je Webview (Rechenzeit in Prozent, JavaScript-Speicher); Auswertung in `native/desktop/src/usage.rs` mit Test.
+- [ ] Nicht unter echtem Windows geprüft. Linux/macOS: nur Liste ohne Messwerte. Grafik- und Videospeicher sind nicht erfasst.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.
