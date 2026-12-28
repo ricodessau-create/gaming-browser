@@ -18,6 +18,8 @@ export type Command =
   | { type: "getState" }
   | { type: "findInPage"; payload: { text: string; backwards: boolean } }
   | { type: "setRamLimit"; payload: { mb: number | null } }
+  | { type: "setCpuLimit"; payload: { percent: number | null } }
+  | { type: "setNetworkLimit"; payload: { mbit: number | null } }
   | { type: "createTab"; payload: { url?: string | null } }
   | { type: "closeTab"; payload: { tabId: string } }
   | { type: "activateTab"; payload: { tabId: string } }
@@ -98,6 +100,9 @@ export type StateDto = {
   unavailablePrivacy: string[];
   ramLimitMb: number | null;
   memoryMb: number | null;
+  cpuLimitPercent: number | null;
+  networkLimitMbit: number | null;
+  limitersAvailable: boolean;
 };
 
 export type DownloadItem = {

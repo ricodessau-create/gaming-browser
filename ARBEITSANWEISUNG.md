@@ -168,6 +168,15 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Jetzt stellt der Host beim Verlassen den Stand davor wieder her; private Tabs sind dann zu. Regressionstest `leaving_private_mode_discards_private_tabs_and_policy_changes`.
 - Bewusst behalten: im Privatmodus gesetzte Lesezeichen.
 
+## Schritt 51 – CPU- und Netzwerk-Limiter (28.12.2026)
+
+Beginn des Gaming-Pakets (Reihenfolge: Limiter, Hot-Tabs-Killer, Seitenleiste Twitch/Discord/WhatsApp, Aufräumen/Themes/Sounds; danach Auto-Updater, Sync per Datei, Erweiterungen, macOS-Lücken, CI).
+
+- [x] Ressourcen-Panel: CPU-Limit (75/50/35/25 %) und Netzwerk-Limit (50/20/10/5/2 Mbit/s je Seite), gespeichert neben `ramlimit` (nicht im Privatmodus).
+- [x] Windows: je Webview per DevTools `Emulation.setCPUThrottlingRate` und `Network.emulateNetworkConditions`. Außerhalb von Windows sind die Regler gesperrt.
+- [x] Beide Befehle gegen Chrome getestet (CPU und Download messbar gebremst, bleibt nach Seitenwechsel, Aufheben wirkt). Tests, Clippy, tsc, Lint, Build und Windows-Compile-Check grün.
+- [ ] Nicht unter echtem Windows/WebView2 geprüft. Vermutlich nicht erfasst: Frames fremder Herkunft, Worker, GPU, Videodekodierung, Datei-Downloads.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.

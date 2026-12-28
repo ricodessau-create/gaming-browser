@@ -182,6 +182,45 @@ pub fn block_third_party_cookies(
     )
 }
 
+/// Bremst diese Webview: `cpu_percent` drosselt das Ausführen der Seite, `mbit` die
+/// Bandbreite ihrer Anfragen. `None` hebt die jeweilige Bremse auf.
+pub fn set_limits(
+    controller: &ICoreWebView2Controller,
+    cpu_percent: Option<u8>,
+    mbit: Option<u32>,
+) -> windows::core::Result<()> {
+    // SAFETY: lebendes COM-Objekt im UI-Thread.
+    let core = unsafe { controller.CoreWebView2()? };
+    let report = |result: windows::core::Result<()>| {
+        if let Err(error) = result {
+            eprintln!("Limiter nicht angenommen: {error}");
+        }
+    };
+    let rate = cpu_percent.map_or(1.0, |percent| 100.0 / f64::from(percent.max(1)));
+    call_devtools(
+        &core,
+        "Emulation.setCPUThrottlingRate",
+        &format!(r#"{{"rate":{rate:.3}}}"#),
+        report,
+    )?;
+    call_devtools(
+        &core,
+        "Network.enable",
+        r#"{"maxTotalBufferSize":0,"maxResourceBufferSize":0,"maxPostDataSize":0}"#,
+        report,
+    )?;
+    // -1 = unbegrenzt.
+    let bytes = mbit.map_or(-1, |mbit| i64::from(mbit) * 125_000);
+    call_devtools(
+        &core,
+        "Network.emulateNetworkConditions",
+        &format!(
+            r#"{{"offline":false,"latency":0,"downloadThroughput":{bytes},"uploadThroughput":{bytes}}}"#
+        ),
+        report,
+    )
+}
+
 fn call_devtools(
     core: &ICoreWebView2,
     method: &str,

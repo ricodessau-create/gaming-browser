@@ -170,6 +170,54 @@ export function ResourcePanel({ state, send }: PanelProps) {
         Eingaben in schlafenden Tabs gehen verloren.
       </p>
       {over && <small role="status">Aktuell über dem Limit.</small>}
+
+      <label className="panel-field">
+        <span>CPU-Limit</span>
+        <select
+          disabled={!state.limitersAvailable}
+          value={state.cpuLimitPercent ?? ""}
+          onChange={(event) =>
+            void send({
+              type: "setCpuLimit",
+              payload: { percent: event.target.value ? Number(event.target.value) : null }
+            })
+          }
+        >
+          <option value="">Aus</option>
+          {[75, 50, 35, 25].map((percent) => (
+            <option key={percent} value={percent}>
+              {percent} %
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="panel-field">
+        <span>Netzwerk-Limit je Seite</span>
+        <select
+          disabled={!state.limitersAvailable}
+          value={state.networkLimitMbit ?? ""}
+          onChange={(event) =>
+            void send({
+              type: "setNetworkLimit",
+              payload: { mbit: event.target.value ? Number(event.target.value) : null }
+            })
+          }
+        >
+          <option value="">Aus</option>
+          {[50, 20, 10, 5, 2].map((mbit) => (
+            <option key={mbit} value={mbit}>
+              {mbit} Mbit/s
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <p className="panel-help">
+        {state.limitersAvailable
+          ? "Bremst die Webseiten, damit dein Spiel mehr Luft hat. Grafikkarte, Videodekodierung und Datei-Downloads werden davon möglicherweise nicht erfasst."
+          : "CPU- und Netzwerk-Limit gibt es bisher nur unter Windows."}
+      </p>
     </div>
   );
 }

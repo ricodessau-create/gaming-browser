@@ -143,6 +143,14 @@ pub enum Command {
     SetRamLimit {
         mb: Option<u64>,
     },
+    /// CPU-Anteil, den jede Seite höchstens nutzen soll.
+    SetCpuLimit {
+        percent: Option<u8>,
+    },
+    /// Bandbreite je Seite in Mbit/s.
+    SetNetworkLimit {
+        mbit: Option<u32>,
+    },
     SetGameMode {
         enabled: bool,
     },
@@ -285,6 +293,10 @@ pub struct StateDto {
     pub ram_limit_mb: Option<u64>,
     /// Gemessener Speicherverbrauch des Browsers in MB (nur Desktop, sonst `None`).
     pub memory_mb: Option<u64>,
+    pub cpu_limit_percent: Option<u8>,
+    pub network_limit_mbit: Option<u32>,
+    /// `false`, wo CPU- und Netzwerk-Limiter noch nichts bewirken.
+    pub limiters_available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

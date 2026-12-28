@@ -36,6 +36,8 @@ pub struct Host {
     /// Speicherlimit in MB; steht als reine Zahl in `ramlimit` neben der Sitzung.
     ram_limit_mb: Option<u64>,
     ram_limit_path: Option<PathBuf>,
+    cpu_limit_percent: Option<u8>,
+    network_limit_mbit: Option<u32>,
     privacy_policy: PrivacyPolicy,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
@@ -80,6 +82,8 @@ impl Host {
         let ram_limit_path = privacy_path
             .as_ref()
             .map(|path| path.with_file_name("ramlimit"));
+        let cpu_limit_percent = read_limit(ram_limit_path.as_deref(), "cpulimit");
+        let network_limit_mbit = read_limit(ram_limit_path.as_deref(), "netlimit");
         // Zuletzt heruntergeladene Sperrliste; fehlt sie, gilt die eingebaute.
         let blocklist_path = session_path
             .as_ref()
@@ -116,6 +120,8 @@ impl Host {
                 .and_then(|path| std::fs::read_to_string(path).ok())
                 .and_then(|text| text.trim().parse().ok()),
             ram_limit_path,
+            cpu_limit_percent,
+            network_limit_mbit,
             blocklist_path,
             vault,
             privacy_policy,
@@ -653,6 +659,14 @@ impl Host {
                     let _ = std::fs::write(path, text);
                 }
             }
+            Command::SetCpuLimit { percent } => {
+                self.cpu_limit_percent = percent.map(|percent| percent.clamp(25, 90));
+                self.write_limit("cpulimit", self.cpu_limit_percent);
+            }
+            Command::SetNetworkLimit { mbit } => {
+                self.network_limit_mbit = mbit.map(|mbit| mbit.clamp(1, 1000));
+                self.write_limit("netlimit", self.network_limit_mbit);
+            }
             Command::SetGameMode { enabled } => {
                 if !self.edition.allows(Feature::GameMode) {
                     return Err("Game Mode ist in dieser Edition nicht verfügbar".into());
@@ -692,6 +706,14 @@ impl Host {
         self.persist();
 
         Ok(self.snapshot())
+    }
+
+    /// Limits liegen als reine Zahl neben `ramlimit`; im Privatmodus wird nichts geschrieben.
+    fn write_limit(&self, name: &str, value: Option<impl ToString>) {
+        if let (false, Some(path)) = (self.private_mode, &self.ram_limit_path) {
+            let text = value.map(|value| value.to_string()).unwrap_or_default();
+            let _ = std::fs::write(path.with_file_name(name), text);
+        }
     }
 
     fn resolve(&self, input: &str) -> NavTarget {
@@ -823,6 +845,9 @@ impl Host {
             private_mode: self.private_mode,
             ram_limit_mb: self.ram_limit_mb,
             memory_mb: None,
+            cpu_limit_percent: self.cpu_limit_percent,
+            network_limit_mbit: self.network_limit_mbit,
+            limiters_available: cfg!(windows),
             page_blocked: None,
             unavailable_privacy: unavailable_privacy()
                 .iter()
@@ -841,6 +866,11 @@ impl Host {
             active_host,
         })
     }
+}
+
+fn read_limit<T: std::str::FromStr>(sibling: Option<&std::path::Path>, name: &str) -> Option<T> {
+    let text = std::fs::read_to_string(sibling?.with_file_name(name)).ok()?;
+    text.trim().parse().ok()
 }
 
 /// Schalter ohne native Durchsetzung. Die Oberfläche darf sie nicht als wirksam darstellen.
@@ -958,6 +988,27 @@ mod tests {
         state_of(host.handle(Command::GetState))
             .active_tab_id
             .unwrap()
+    }
+
+    #[test]
+    fn cpu_and_network_limits_are_clamped_and_restored() {
+        let dir = std::env::temp_dir().join(format!("andromeda-limits-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let session = dir.join("session.json");
+        let mut first = Host::new(Some(session.clone()), Edition::Free);
+        state_of(first.handle(Command::SetCpuLimit { percent: Some(1) }));
+        state_of(first.handle(Command::SetNetworkLimit { mbit: Some(20) }));
+        let mut second = Host::new(Some(session.clone()), Edition::Free);
+        let state = state_of(second.handle(Command::GetState));
+        assert_eq!(state.cpu_limit_percent, Some(25));
+        assert_eq!(state.network_limit_mbit, Some(20));
+        state_of(second.handle(Command::SetCpuLimit { percent: None }));
+        let mut third = Host::new(Some(session), Edition::Free);
+        assert_eq!(
+            state_of(third.handle(Command::GetState)).cpu_limit_percent,
+            None
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
