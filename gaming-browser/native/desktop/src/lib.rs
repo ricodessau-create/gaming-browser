@@ -73,6 +73,8 @@ struct Pages {
     profiles: HashMap<String, PageProfile>,
     /// Tab-ID → zuletzt gesetzter Stumm-Zustand der Webview.
     muted: HashMap<String, bool>,
+    /// Zuletzt an die Webview gegebene Limits (CPU in Prozent, Netz in Mbit/s).
+    limits: HashMap<String, (Option<u8>, Option<u32>)>,
     /// Tab-ID → letzter Zeitpunkt, an dem der Tab aktiv war.
     last_active: HashMap<String, Instant>,
     /// Tab-ID → Zoomfaktor (fehlt = 100 %).
@@ -852,6 +854,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         match pages.loaded.get(&tab.id).cloned() {
             None => {
                 pages.muted.insert(tab.id.clone(), false);
+                pages.limits.remove(&tab.id);
                 let rules = shield_rules(app, &tab.url);
                 pages.filters.insert(tab.id.clone(), rules_id(&rules));
                 create_page(
@@ -900,6 +903,15 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             }
         }
 
+        let limits = (snapshot.cpu_limit_percent, snapshot.network_limit_mbit);
+        // Ohne je gesetztes Limit wird die Webview gar nicht angefasst.
+        if pages.limits.get(&tab.id).copied().unwrap_or_default() != limits
+            && let Some(webview) = app.get_webview(&name)
+        {
+            set_page_limits(&webview, limits);
+            pages.limits.insert(tab.id.clone(), limits);
+        }
+
         if let Some(webview) = app.get_webview(&name) {
             match bounds {
                 Some(bounds) if tab.is_active => {
@@ -941,6 +953,19 @@ fn set_page_muted(webview: &Webview, muted: bool) {
 
 #[cfg(not(any(target_os = "linux", windows)))]
 fn set_page_muted(_webview: &Webview, _muted: bool) {}
+
+/// CPU- und Netzwerk-Limiter (nur Windows; die Oberfläche sperrt sie anderswo).
+#[cfg(windows)]
+fn set_page_limits(webview: &Webview, (cpu, mbit): (Option<u8>, Option<u32>)) {
+    let _ = webview.with_webview(move |platform| {
+        if let Err(error) = webkit_filter::set_limits(&platform.controller(), cpu, mbit) {
+            eprintln!("Limiter fehlgeschlagen: {error}");
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn set_page_limits(_webview: &Webview, _limits: (Option<u8>, Option<u32>)) {}
 
 /// Spielt die Seite gerade Ton ab? Im Zweifel `true`, damit nie ein laufender Tab einschläft.
 #[cfg(target_os = "linux")]

@@ -25,7 +25,7 @@ mod windows;
 #[cfg(windows)]
 pub use self::windows::{
     Transfer, block_third_party_cookies, install, install_downloads, install_keys,
-    is_playing_audio, set_muted,
+    is_playing_audio, set_limits, set_muted,
 };
 
 #[cfg(target_os = "linux")]
