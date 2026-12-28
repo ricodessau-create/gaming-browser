@@ -5,7 +5,7 @@ import { isTauri, setPageBounds } from "../bridge/transport";
  * Meldet die Fläche des Elements an die Desktop-App, damit die native
  * Webseiten-Webview genau dort liegt. Außerhalb von Tauri ohne Wirkung.
  */
-export function usePageViewport(element: HTMLElement | null) {
+export function usePageViewport(element: HTMLElement | null, side = false) {
   useEffect(() => {
     if (!isTauri || !element) return;
 
@@ -16,12 +16,13 @@ export function usePageViewport(element: HTMLElement | null) {
       frame = requestAnimationFrame(() => {
         const rect = element.getBoundingClientRect();
 
-        void setPageBounds({
+        const bounds = {
           x: Math.max(0, rect.left),
           y: Math.max(0, rect.top),
           width: Math.max(1, rect.width),
           height: Math.max(1, rect.height)
-        }).catch(() => undefined);
+        };
+        void setPageBounds(bounds, side).catch(() => undefined);
       });
     };
 
@@ -35,5 +36,5 @@ export function usePageViewport(element: HTMLElement | null) {
       observer.disconnect();
       window.removeEventListener("resize", report);
     };
-  }, [element]);
+  }, [element, side]);
 }

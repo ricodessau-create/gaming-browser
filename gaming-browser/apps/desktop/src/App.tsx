@@ -23,7 +23,10 @@ import {
   Volume2,
   VolumeX,
   X,
-  Zap
+  Zap,
+  Tv,
+  Headphones,
+  MessageCircle
 } from "lucide-react";
 import { START_PAGE, type Suggestion, type TabDto } from "./bridge/contract";
 import { DownloadsPanel, GamePanel, LibraryPanel, ResourcePanel, SettingsPanel, ShieldIcon, ShieldsPanel } from "./components/panels";
@@ -32,6 +35,12 @@ import { listen } from "@tauri-apps/api/event";
 import { isTauri, sendCommand } from "./bridge/transport";
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
+
+const SIDE_PANELS = [
+  { id: "twitch", label: "Twitch", Icon: Tv },
+  { id: "discord", label: "Discord", Icon: Headphones },
+  { id: "whatsapp", label: "WhatsApp", Icon: MessageCircle }
+] as const;
 
 type PanelName = "shields" | "game" | "settings" | "history" | "bookmarks" | "downloads" | "resources" | "passwords";
 
@@ -76,6 +85,8 @@ export default function App() {
   const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   usePageViewport(viewport);
+  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  usePageViewport(sideSlot, true);
 
   const tabs = state?.tabs ?? [];
   const activeTab: TabDto | undefined = tabs.find((tab) => tab.isActive) ?? tabs[0];
@@ -454,6 +465,28 @@ export default function App() {
               </button>
             </div>
 
+            {isTauri && (
+              <div className="sidebar-section">
+                <span className="sidebar-label">CHAT &amp; STREAMS</span>
+                {SIDE_PANELS.map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    className={`sidebar-item ${state.sidePanel === id ? "selected" : ""}`}
+                    aria-pressed={state.sidePanel === id}
+                    onClick={() =>
+                      void send({
+                        type: "setSidePanel",
+                        payload: { panel: state.sidePanel === id ? null : id }
+                      })
+                    }
+                  >
+                    <Icon size={17} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="sidebar-bottom">
               <button className="sidebar-item" onClick={() => togglePanel("settings")}>
                 <Settings size={17} />
@@ -461,6 +494,21 @@ export default function App() {
               </button>
               <div className="sidebar-version">ANDROMEDA 0.1.0</div>
             </div>
+          </aside>
+        )}
+
+        {isTauri && state.sidePanel && (
+          <aside className="side-panel">
+            <div className="side-panel-heading">
+              <strong>{SIDE_PANELS.find((entry) => entry.id === state.sidePanel)?.label}</strong>
+              <button
+                aria-label="Seitenleiste schließen"
+                onClick={() => void send({ type: "setSidePanel", payload: { panel: null } })}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="side-slot" ref={setSideSlot} />
           </aside>
         )}
 

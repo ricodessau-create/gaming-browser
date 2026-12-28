@@ -32,7 +32,7 @@ export async function sendCommand(command: Command): Promise<Response> {
 export type PageBounds = { x: number; y: number; width: number; height: number };
 
 /** Meldet der Desktop-App, wo die native Webseiten-Webview liegen soll. */
-export async function setPageBounds(bounds: PageBounds): Promise<void> {
+export async function setPageBounds(bounds: PageBounds, side = false): Promise<void> {
   if (!isTauri) return;
-  await invoke("set_page_bounds", bounds);
+  await invoke("set_page_bounds", { ...bounds, side });
 }
