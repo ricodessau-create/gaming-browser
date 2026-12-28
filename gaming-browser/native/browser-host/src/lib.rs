@@ -7,7 +7,7 @@ use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
 use ipc_contract::{
     BookmarkDto, Command, DownloadDto, DownloadStatusDto, HistoryItemDto, PasswordDto, Response,
-    SearchEngineDto, ShieldsLevelDto, StateDto, SuggestionDto, TabDto,
+    SearchEngineDto, ShieldsLevelDto, SidePanelDto, StateDto, SuggestionDto, TabDto,
 };
 use library::Library;
 use licensing::{Edition, Feature};
@@ -36,6 +36,7 @@ pub struct Host {
     /// Speicherlimit in MB; steht als reine Zahl in `ramlimit` neben der Sitzung.
     ram_limit_mb: Option<u64>,
     ram_limit_path: Option<PathBuf>,
+    side_panel: Option<SidePanelDto>,
     cpu_limit_percent: Option<u8>,
     network_limit_mbit: Option<u32>,
     privacy_policy: PrivacyPolicy,
@@ -120,6 +121,7 @@ impl Host {
                 .and_then(|path| std::fs::read_to_string(path).ok())
                 .and_then(|text| text.trim().parse().ok()),
             ram_limit_path,
+            side_panel: None,
             cpu_limit_percent,
             network_limit_mbit,
             blocklist_path,
@@ -649,6 +651,7 @@ impl Host {
                     entry.status = DownloadStatusDto::Cancelled;
                 }
             }
+            Command::SetSidePanel { panel } => self.side_panel = panel,
             Command::SetRamLimit { mb } => {
                 self.ram_limit_mb = mb.map(|mb| mb.clamp(512, 65_536));
                 if let (false, Some(path)) = (self.private_mode, &self.ram_limit_path) {
@@ -809,6 +812,7 @@ impl Host {
             .and_then(|url| url.host_str().map(str::to_string));
 
         Response::State(StateDto {
+            side_panel: self.side_panel,
             tabs: self
                 .state
                 .tabs

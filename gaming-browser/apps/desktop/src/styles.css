@@ -1339,3 +1339,47 @@ input:focus-visible {
   grid-column: 2;
   grid-row: 1 / span 2;
 }
+
+.side-panel {
+  display: flex;
+  flex: 0 0 360px;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #090e1e;
+}
+
+.side-slot {
+  flex: 1;
+  min-height: 0;
+  background: #0b1021;
+}
+
+/* Mit den Chat-Einträgen reicht die Höhe nicht mehr: Leiste scrollbar. */
+.sidebar {
+  overflow-y: auto;
+}
+
+.side-panel-heading button,
+.hot-tab > button {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.side-panel-heading button:hover,
+.hot-tab > button:hover {
+  background: #1b2340;
+  color: #eef1ff;
+}

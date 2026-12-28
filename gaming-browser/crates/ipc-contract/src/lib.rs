@@ -140,6 +140,9 @@ pub enum Command {
         text: String,
         backwards: bool,
     },
+    SetSidePanel {
+        panel: Option<SidePanelDto>,
+    },
     SetRamLimit {
         mb: Option<u64>,
     },
@@ -265,9 +268,20 @@ pub struct TabDto {
     pub is_loading: bool,
 }
 
+/// Feste Seiten, die neben dem Tab in einer Leiste laufen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SidePanelDto {
+    Twitch,
+    Discord,
+    Whatsapp,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StateDto {
+    /// Geöffnete Seitenleiste; wird nicht gespeichert.
+    pub side_panel: Option<SidePanelDto>,
     pub tabs: Vec<TabDto>,
     pub active_tab_id: Option<String>,
     pub game_mode_enabled: bool,

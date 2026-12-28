@@ -17,6 +17,7 @@ export type PrivacyPolicy = { global: PrivacySettings; sites: Record<string, Sit
 export type Command =
   | { type: "getState" }
   | { type: "findInPage"; payload: { text: string; backwards: boolean } }
+  | { type: "setSidePanel"; payload: { panel: SidePanel | null } }
   | { type: "setRamLimit"; payload: { mb: number | null } }
   | { type: "setCpuLimit"; payload: { percent: number | null } }
   | { type: "setNetworkLimit"; payload: { mbit: number | null } }
@@ -81,7 +82,10 @@ export type TabDto = {
   isLoading: boolean;
 };
 
+export type SidePanel = "twitch" | "discord" | "whatsapp";
+
 export type StateDto = {
+  sidePanel: SidePanel | null;
   tabs: TabDto[];
   activeTabId: string | null;
   gameModeEnabled: boolean;

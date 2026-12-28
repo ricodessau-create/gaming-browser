@@ -23,7 +23,7 @@ mod updates;
 mod usage;
 
 use browser_host::Host;
-use ipc_contract::{Command, Response, StateDto, TabDto};
+use ipc_contract::{Command, Response, SidePanelDto, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{PageRules, PrivacySettings, SitePrivacyOverrides};
 use network_engine::{strip_tracking_params, upgrade_to_https};
@@ -76,6 +76,10 @@ struct Pages {
     muted: HashMap<String, bool>,
     /// Zuletzt an die Webview gegebene Limits (CPU in Prozent, Netz in Mbit/s).
     limits: HashMap<String, (Option<u8>, Option<u32>)>,
+    /// Fläche der Seitenleiste.
+    side_bounds: Option<Bounds>,
+    /// Geöffnete Seiten der Seitenleiste; sie laufen versteckt weiter (Chat bleibt verbunden).
+    side_loaded: HashSet<&'static str>,
     /// Tab-ID → letzter Zeitpunkt, an dem der Tab aktiv war.
     last_active: HashMap<String, Instant>,
     /// Tab-ID → Zoomfaktor (fehlt = 100 %).
@@ -777,6 +781,68 @@ fn place(webview: &Webview, bounds: Bounds) {
     let _ = webview.set_size(LogicalSize::new(bounds.width, bounds.height));
 }
 
+/// Kennung und Startadresse einer Seite der Seitenleiste.
+fn side_page(panel: SidePanelDto) -> (&'static str, &'static str) {
+    match panel {
+        SidePanelDto::Twitch => ("side-twitch", "https://www.twitch.tv/"),
+        SidePanelDto::Discord => ("side-discord", "https://discord.com/app"),
+        SidePanelDto::Whatsapp => ("side-whatsapp", "https://web.whatsapp.com/"),
+    }
+}
+
+/// Seitenleiste: gleicher Schutz wie Tabs (Shields, Berechtigungen, keine IPC), eigene Fläche.
+fn sync_side_panel(app: &AppHandle, window: &Window, pages: &mut Pages, snapshot: &StateDto) {
+    let open = snapshot.side_panel.map(side_page);
+    for id in &pages.side_loaded {
+        if open.is_none_or(|(wanted, _)| wanted != *id)
+            && let Some(webview) = app.get_webview(&page_label(id))
+        {
+            let _ = webview.hide();
+        }
+    }
+    let (Some((id, url)), Some(bounds)) = (open, pages.side_bounds) else {
+        return;
+    };
+    let name = page_label(id);
+    if !pages.side_loaded.contains(id) {
+        let tab = TabDto {
+            id: id.to_string(),
+            title: String::new(),
+            url: url.to_string(),
+            is_active: false,
+            is_pinned: true,
+            is_muted: false,
+            is_sleeping: false,
+            can_go_back: false,
+            can_go_forward: false,
+            is_loading: false,
+            heap_mb: None,
+            cpu_percent: None,
+        };
+        create_page(
+            app,
+            window,
+            &tab,
+            bounds,
+            shield_rules(app, url),
+            page_profile(app, url),
+            snapshot.private_mode,
+        );
+        pages.side_loaded.insert(id);
+        pages.limits.remove(id);
+    }
+    let Some(webview) = app.get_webview(&name) else {
+        return;
+    };
+    let limits = (snapshot.cpu_limit_percent, snapshot.network_limit_mbit);
+    if pages.limits.get(id).copied().unwrap_or_default() != limits {
+        set_page_limits(&webview, limits);
+        pages.limits.insert(id.to_string(), limits);
+    }
+    place(&webview, bounds);
+    let _ = webview.show();
+}
+
 /// Gleicht die nativen Webseiten-Webviews mit dem Zustand des Hosts ab.
 fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
     let Some(window) = app.get_window(MAIN_WINDOW) else {
@@ -799,6 +865,11 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         pages.profiles.clear();
         pages.muted.clear();
         pages.sleeping.clear();
+        for id in pages.side_loaded.drain() {
+            if let Some(webview) = app.get_webview(&page_label(id)) {
+                let _ = webview.close();
+            }
+        }
         pages.private_mode = snapshot.private_mode;
     }
 
@@ -822,6 +893,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         pages.sleeping.remove(&id);
         pages.zoom.remove(&id);
     }
+
+    sync_side_panel(app, &window, &mut pages, snapshot);
 
     let bounds = pages.bounds;
 
@@ -1183,6 +1256,7 @@ async fn set_page_bounds(
     y: f64,
     width: f64,
     height: f64,
+    side: Option<bool>,
 ) -> Result<(), String> {
     let valid = [x, y, width, height].iter().all(|value| value.is_finite())
         && x >= 0.0
@@ -1194,12 +1268,21 @@ async fn set_page_bounds(
         return Err("Ungültige Maße für die Seitenfläche".to_string());
     }
 
-    lock(&app.state::<AppState>().pages).bounds = Some(Bounds {
+    let bounds = Bounds {
         x,
         y,
         width,
         height,
-    });
+    };
+    {
+        let state = app.state::<AppState>();
+        let mut pages = lock(&state.pages);
+        if side == Some(true) {
+            pages.side_bounds = Some(bounds);
+        } else {
+            pages.bounds = Some(bounds);
+        }
+    }
     apply(&app, Command::GetState);
 
     Ok(())

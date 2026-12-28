@@ -183,6 +183,11 @@ Beginn des Gaming-Pakets (Reihenfolge: Limiter, Hot-Tabs-Killer, Seitenleiste Tw
 - [x] Windows: alle 5 s `Performance.getMetrics` je Webview (Rechenzeit in Prozent, JavaScript-Speicher); Auswertung in `native/desktop/src/usage.rs` mit Test.
 - [ ] Nicht unter echtem Windows geprüft. Linux/macOS: nur Liste ohne Messwerte. Grafik- und Videospeicher sind nicht erfasst.
 
+## Schritt 53 – Seitenleiste Twitch, Discord, WhatsApp (28.12.2026)
+
+- [x] Eigene native Webview links neben dem Tab (`side-*`), gleicher Schutz wie Tabs, keine IPC; läuft versteckt weiter, wenn geschlossen.
+- [x] Unter Linux in Xvfb geprüft: Öffnen und Schließen, Smoke-Test grün. Die Dienste selbst sind nicht geprüft (kein Zugriff aus der Umgebung), Windows nur Compile-Check.
+
 ## Version 1.0 (Umfang)
 
 Mit Schritt 46 ist der mit Rico vereinbarte Umfang gebaut; offen ist sein Windows-Test. Nicht Teil von 1.0: Synchronisation, automatische Updates, Erweiterungen, macOS-Lücken.
