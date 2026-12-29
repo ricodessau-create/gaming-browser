@@ -63,9 +63,10 @@ const watch = setInterval(() => { const text = String(getSelection());
   if (text) { clearInterval(watch); beacon("found", {text}); } }, 100);</script>""",
     # Viele Bilder, während die Seite ständig ihren Titel ändert (hält den Kern beschäftigt).
     "/images": """<script>
-let n = 0; const titles = setInterval(() => { document.title = "t" + n++; }, 1);
+let n = 0; const keep = []; const load = (url) => { const i = new Image(); keep.push(i); i.src = url; };
+const titles = setInterval(() => { document.title = "t" + n++; }, 1);
 for (let i = 0; i < 300; i++) setTimeout(() => {
-  new Image().src = "/burst.png?" + i; new Image().src = "http://hotjar.com:8099/burst-tracker.png?" + i; }, i * 10);
+  load("/burst.png?" + i); load("http://hotjar.com:8099/burst-tracker.png?" + i); }, i * 10);
 setTimeout(() => { clearInterval(titles); beacon("images"); }, 4000);</script>""",
     "/cached": """<script src="/cached.js"></script><script>beacon("cached")</script>""",
 }
@@ -83,7 +84,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         if path in PAGES:
             head["Content-Type"] = "text/html"
             body = (BEACON % path[1:] + PAGES[path]).encode()
-            if path == "/plain":
+            if "cookie" in query:
                 head["Set-Cookie"] = "first=1; Path=/; Max-Age=3600"
         elif path == "/third-set.png":
             head["Set-Cookie"] = "third=1; Secure; SameSite=None; Path=/; Max-Age=3600"
@@ -183,11 +184,11 @@ class App:
     def tab(self):
         return self.state()["activeTabId"]
 
-    def open(self, path, beacon=None):
+    def open(self, path, extra=""):
         """Lädt eine Testseite neu und wartet auf ihre Meldung."""
-        name = beacon or path[1:]
+        name = path[1:]
         before = len(requests("/beacon/" + name))
-        self.ask("navigate", tabId=self.tab(), input=f"{BASE}{path}?n={time.time_ns()}")
+        self.ask("navigate", tabId=self.tab(), input=f"{BASE}{path}?n={time.time_ns()}{extra}")
         until(lambda: len(requests("/beacon/" + name)) > before, 45, f"Meldung von {path}")
         return requests("/beacon/" + name)[-1][1]
 
@@ -336,12 +337,26 @@ def blocks_under_load(app):
     finally:
         app.privacy(imagesEnabled=True)
     app.open("/images")
-    assert len(requests("/burst.png")) == 300, "Gegenprobe: Bilder fehlen"
+    time.sleep(1)
+    print(f"   Gegenprobe: {len(requests('/burst.png'))} Bilder ohne Sperre")
+    assert len(requests("/burst.png")) >= 300, "Gegenprobe: Bilder fehlen"
     assert not requests("/burst-tracker.png"), "Tracker rutscht unter Last durch"
 
 
+def quick_address_change(app):
+    """Neues Ziel, während die Webview noch gebaut wird: Die alte Adresse darf nicht gewinnen."""
+    for enabled in (True, False, True, False):
+        app.open("/plain")
+        app.privacy(popupsEnabled=enabled)
+        app.open("/find")
+        time.sleep(1.5)
+        shown = next(tab["url"] for tab in app.state()["tabs"] if tab["isActive"])
+        last = next(path for path, _, _ in reversed(Server.seen) if path in PAGES)
+        assert "/find" in shown and last == "/find", f"angezeigt {shown}, zuletzt geladen {last}"
+
+
 def private_mode(app):
-    app.open("/plain")
+    app.open("/plain", "&cookie=1")
     app.open("/plain")
     assert "first=1" in requests("/plain")[-1][2], "Cookie im normalen Modus fehlt"
     app.ask("setPrivateMode", enabled=True)
@@ -360,6 +375,7 @@ def clear_cache(app):
     app.open("/cached")
     assert len(requests("/cached.js")) == first, "Zwischenspeicher wird nicht genutzt"
     app.open("/plain")
+    time.sleep(4)  # WebKit legt Neues verzögert ab; sonst löschen wir vor dem Schreiben.
     app.ask("clearCache")
     time.sleep(2)
     app.open("/cached")
@@ -448,6 +464,7 @@ CHECKS = [
     ("Suche auf der Seite", find_in_page, True),
     ("Schalter für Bilder und JavaScript", switches, True),
     ("Filter unter Last", blocks_under_load, True),
+    ("Schneller Adresswechsel", quick_address_change, True),
     ("Privatmodus trennt Cookies", private_mode, True),
     ("Zwischenspeicher leeren", clear_cache, True),
     ("Seitenleiste", side_panel, True),

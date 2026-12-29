@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 //! Browser-Host: verbindet alle Crates und beantwortet IPC-Befehle der Oberfläche.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use browser_core::{BrowserState, NavigationState};
 use game_engine::{GameModeController, GameModeProfile};
@@ -16,20 +17,25 @@ use network_engine::{
     SearchEngine, ShieldsLevel, SitePrivacyOverrides, Verdict, resolve_input,
     strip_tracking_params, upgrade_to_https,
 };
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use session_manager::SessionSnapshot;
 use url::Url;
 use uuid::Uuid;
 
 pub struct Host {
     state: BrowserState,
-    blocker: ContentBlocker,
+    /// `Arc`, damit der Netzfilter seinen eigenen Stand halten kann ([`RequestFilter`]).
+    blocker: Arc<ContentBlocker>,
     game_mode: GameModeController,
     search_engine: SearchEngine,
     edition: Edition,
     session_path: Option<PathBuf>,
+    /// Zuletzt geschriebener Stand, damit nicht jeder Befehl die Platte beschäftigt.
+    saved_session: Option<SessionSnapshot>,
     /// Nur im Speicher; wird nie gesichert.
     private_mode: bool,
     /// Stand vor dem Privatmodus; wird beim Verlassen wiederhergestellt.
-    before_private: Option<(BrowserState, PrivacyPolicy)>,
+    before_private: Option<BeforePrivate>,
     library: Library,
     library_path: Option<PathBuf>,
     privacy_path: Option<PathBuf>,
@@ -39,7 +45,8 @@ pub struct Host {
     side_panel: Option<SidePanelDto>,
     cpu_limit_percent: Option<u8>,
     network_limit_mbit: Option<u32>,
-    privacy_policy: PrivacyPolicy,
+    privacy_policy: Arc<PrivacyPolicy>,
+    settings_path: Option<PathBuf>,
     library_revision: u64,
     downloads: Vec<DownloadDto>,
     /// Schlüssel für Sitzung und Bibliothek auf der Platte (`None` = Klartext, nur Tests).
@@ -47,6 +54,48 @@ pub struct Host {
     /// `None` ohne Schlüssel oder ohne Speicherort: Passwörter nie im Klartext.
     vault: Option<passwords::Vault>,
     blocklist_path: Option<PathBuf>,
+}
+
+struct BeforePrivate {
+    state: BrowserState,
+    policy: Arc<PrivacyPolicy>,
+    blocker: Arc<ContentBlocker>,
+}
+
+/// Auswahl bei Shields und Suche (verschlüsselt in `settings.json`; die Websites ohne
+/// Shields verraten besuchte Seiten).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedSettings {
+    shields_level: ShieldsLevelDto,
+    sites_without_shields: Vec<String>,
+    search_engine: SearchEngineDto,
+}
+
+/// Stand der Regeln für den Netzfilter. Er entscheidet damit, ohne auf den Host zu warten:
+/// Eine Anfrage darf nie ungeprüft durchgehen, nur weil gerade ein Befehl läuft.
+#[derive(Clone)]
+pub struct RequestFilter {
+    blocker: Arc<ContentBlocker>,
+    policy: Arc<PrivacyPolicy>,
+}
+
+impl RequestFilter {
+    /// Ob eine Unterressource der Seite `page` gesperrt wird.
+    pub fn blocks(
+        &self,
+        page: Option<&Url>,
+        request: &Url,
+        is_image: bool,
+        is_script: bool,
+    ) -> bool {
+        let settings = page.map_or_else(
+            || self.policy.global.clone(),
+            |page| self.policy.settings_for(page),
+        );
+        self.blocker
+            .blocks_subresource(page, request, is_image, is_script, &settings)
+    }
 }
 
 impl Host {
@@ -99,18 +148,34 @@ impl Host {
             .as_ref()
             .zip(key.as_ref())
             .map(|(path, key)| passwords::Vault::open(path.with_file_name("passwords.bin"), key));
-        let privacy_policy = privacy_path
+        let privacy_policy: PrivacyPolicy = privacy_path
             .as_deref()
-            .and_then(|path| load_privacy_policy(path, key.as_ref()).ok())
+            .and_then(|path| load_sealed(path, key.as_ref()).ok())
             .unwrap_or_default();
+        let settings_path = session_path
+            .as_ref()
+            .map(|path| path.with_file_name("settings.json"));
+        let mut blocker = ContentBlocker::default();
+        let mut search_engine = SearchEngine::default();
+        if let Some(saved) = settings_path
+            .as_deref()
+            .and_then(|path| load_sealed::<SavedSettings>(path, key.as_ref()).ok())
+        {
+            blocker.set_level(shields_from_dto(saved.shields_level));
+            for site in &saved.sites_without_shields {
+                blocker.set_site_enabled(site, false);
+            }
+            search_engine = search_engine_from_dto(saved.search_engine);
+        }
 
         Self {
             state,
-            blocker: ContentBlocker::default(),
+            blocker: Arc::new(blocker),
             game_mode: GameModeController::new(GameModeProfile::default()),
-            search_engine: SearchEngine::default(),
+            search_engine,
             edition,
             session_path,
+            saved_session: None,
             private_mode: false,
             before_private: None,
             library,
@@ -126,7 +191,8 @@ impl Host {
             network_limit_mbit,
             blocklist_path,
             vault,
-            privacy_policy,
+            privacy_policy: Arc::new(privacy_policy),
+            settings_path,
             library_revision: 0,
             downloads: Vec::new(),
             key,
@@ -139,7 +205,7 @@ impl Host {
     }
 
     pub fn set_global_privacy_settings(&mut self, settings: PrivacySettings) {
-        self.privacy_policy.global = settings;
+        Arc::make_mut(&mut self.privacy_policy).global = settings;
         self.persist_privacy_policy();
     }
 
@@ -148,8 +214,7 @@ impl Host {
         url: &Url,
         overrides: Option<SitePrivacyOverrides>,
     ) -> Result<String, String> {
-        let origin = self
-            .privacy_policy
+        let origin = Arc::make_mut(&mut self.privacy_policy)
             .set_site_overrides(url, overrides)
             .map_err(str::to_string)?;
         self.persist_privacy_policy();
@@ -323,20 +388,12 @@ impl Host {
             .page_rules(url.host_str(), &self.privacy_policy.settings_for(url))
     }
 
-    /// Ob eine Unterressource der Seite `page` gesperrt wird (Windows-Filter).
-    pub fn blocks_subresource(
-        &self,
-        page: Option<&Url>,
-        request: &Url,
-        is_image: bool,
-        is_script: bool,
-    ) -> bool {
-        let settings = page.map_or_else(
-            || self.privacy_policy.global.clone(),
-            |page| self.privacy_policy.settings_for(page),
-        );
-        self.blocker
-            .blocks_subresource(page, request, is_image, is_script, &settings)
+    /// Aktueller Stand der Regeln; nach jedem Befehl neu holen.
+    pub fn request_filter(&self) -> RequestFilter {
+        RequestFilter {
+            blocker: self.blocker.clone(),
+            policy: self.privacy_policy.clone(),
+        }
     }
 
     /// „Strikt“ und Shields für diese Seite aktiv: nie ungefiltert laden.
@@ -382,19 +439,25 @@ impl Host {
             Command::GetState => return Ok(self.snapshot()),
 
             Command::GetPrivacyPolicy => {
-                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+                return Ok(Response::PrivacyPolicy(PrivacyPolicy::clone(
+                    &self.privacy_policy,
+                )));
             }
 
             Command::SetGlobalPrivacySettings { settings } => {
                 self.set_global_privacy_settings(settings);
-                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+                return Ok(Response::PrivacyPolicy(PrivacyPolicy::clone(
+                    &self.privacy_policy,
+                )));
             }
 
             Command::SetSitePrivacyOverrides { url, overrides } => {
                 let url = Url::parse(&url)
                     .map_err(|error| format!("Ungültige Website-Adresse: {error}"))?;
                 self.set_site_privacy_overrides(&url, overrides)?;
-                return Ok(Response::PrivacyPolicy(self.privacy_policy.clone()));
+                return Ok(Response::PrivacyPolicy(PrivacyPolicy::clone(
+                    &self.privacy_policy,
+                )));
             }
 
             Command::EvaluateRequest {
@@ -607,6 +670,7 @@ impl Host {
                 }
                 if let Some(path) = &self.session_path {
                     let _ = std::fs::remove_file(path);
+                    self.saved_session = None;
                 }
             }
 
@@ -691,10 +755,15 @@ impl Host {
                 // Private Tabs, ihr Zurück-Verlauf und Ausnahmen dürfen nicht ins normale
                 // Surfen (und damit auf die Platte) wandern.
                 if enabled && !self.private_mode {
-                    self.before_private = Some((self.state.clone(), self.privacy_policy.clone()));
-                } else if !enabled && let Some((state, policy)) = self.before_private.take() {
-                    self.state = state;
-                    self.privacy_policy = policy;
+                    self.before_private = Some(BeforePrivate {
+                        state: self.state.clone(),
+                        policy: self.privacy_policy.clone(),
+                        blocker: self.blocker.clone(),
+                    });
+                } else if !enabled && let Some(before) = self.before_private.take() {
+                    self.state = before.state;
+                    self.privacy_policy = before.policy;
+                    self.blocker = before.blocker;
                 }
                 self.private_mode = enabled;
             }
@@ -703,15 +772,18 @@ impl Host {
                 if !self.edition.allows(Feature::Shields) {
                     return Err("Shields sind in dieser Edition nicht verfügbar".into());
                 }
-                self.blocker.set_level(shields_from_dto(level));
+                Arc::make_mut(&mut self.blocker).set_level(shields_from_dto(level));
+                self.persist_settings();
             }
 
             Command::SetSiteShields { host, enabled } => {
-                self.blocker.set_site_enabled(&host, enabled);
+                Arc::make_mut(&mut self.blocker).set_site_enabled(&host, enabled);
+                self.persist_settings();
             }
 
             Command::SetSearchEngine { engine } => {
                 self.search_engine = search_engine_from_dto(engine);
+                self.persist_settings();
             }
         }
 
@@ -756,9 +828,8 @@ impl Host {
         let request = Url::parse(url).map_err(|e| format!("Ungültige Anfrage-URL: {e}"))?;
         let source = Url::parse(source_url).map_err(|e| format!("Ungültige Quell-URL: {e}"))?;
 
-        let verdict = self
-            .blocker
-            .check(&request, &source, parse_resource(resource));
+        let verdict =
+            Arc::make_mut(&mut self.blocker).check(&request, &source, parse_resource(resource));
 
         Ok(match verdict {
             Verdict::Allow => Response::Verdict {
@@ -795,19 +866,39 @@ impl Host {
             return;
         }
         if let Some(path) = &self.privacy_path {
-            let _ = save_privacy_policy(path, &self.privacy_policy, self.key.as_ref());
+            let _ = save_sealed(path, &*self.privacy_policy, self.key.as_ref());
         }
     }
 
-    fn persist(&self) {
+    fn persist_settings(&self) {
         if self.private_mode {
             return;
         }
-        if let Some(path) = &self.session_path {
-            if self.edition.allows(Feature::SessionRestore) {
-                // Fehler beim Sichern dürfen den Browser nicht stören.
-                let _ = session_manager::save_with_key(path, &self.state, self.key.as_ref());
-            }
+        if let Some(path) = &self.settings_path {
+            let settings = SavedSettings {
+                shields_level: shields_to_dto(self.blocker.level()),
+                sites_without_shields: self.blocker.disabled_sites(),
+                search_engine: search_engine_to_dto(self.search_engine),
+            };
+            let _ = save_sealed(path, &settings, self.key.as_ref());
+        }
+    }
+
+    /// Sichert die Sitzung, falls sich etwas geändert hat. Ein Fehler darf den Browser nicht
+    /// stören; der nächste Befehl versucht es dann erneut.
+    fn persist(&mut self) {
+        if self.private_mode || !self.edition.allows(Feature::SessionRestore) {
+            return;
+        }
+        let Some(path) = &self.session_path else {
+            return;
+        };
+        let snapshot = SessionSnapshot::from_state(&self.state);
+        if self.saved_session.as_ref() == Some(&snapshot) {
+            return;
+        }
+        if session_manager::save_with_key(path, &self.state, self.key.as_ref()).is_ok() {
+            self.saved_session = Some(snapshot);
         }
     }
 
@@ -903,10 +994,10 @@ fn unavailable_privacy() -> &'static [&'static str] {
     }
 }
 
-fn load_privacy_policy(
-    path: &std::path::Path,
+fn load_sealed<T: DeserializeOwned>(
+    path: &Path,
     key: Option<&secure_store::Key>,
-) -> Result<PrivacyPolicy, String> {
+) -> Result<T, String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
     let plaintext = match key {
         Some(key) => secure_store::open(key, &bytes).map_err(|error| error.to_string())?,
@@ -915,12 +1006,12 @@ fn load_privacy_policy(
     serde_json::from_slice(&plaintext).map_err(|error| error.to_string())
 }
 
-fn save_privacy_policy(
-    path: &std::path::Path,
-    policy: &PrivacyPolicy,
+fn save_sealed<T: Serialize>(
+    path: &Path,
+    value: &T,
     key: Option<&secure_store::Key>,
 ) -> Result<(), String> {
-    let plaintext = serde_json::to_vec(policy).map_err(|error| error.to_string())?;
+    let plaintext = serde_json::to_vec(value).map_err(|error| error.to_string())?;
     let bytes = match key {
         Some(key) => secure_store::seal(key, &plaintext).map_err(|error| error.to_string())?,
         None => plaintext,
@@ -1062,7 +1153,7 @@ mod tests {
             )
             .unwrap();
 
-        save_privacy_policy(&path, &policy, Some(&key)).unwrap();
+        save_sealed(&path, &policy, Some(&key)).unwrap();
         let stored = std::fs::read(&path).unwrap();
         assert!(stored.starts_with(b"ANDV1"));
         assert!(
@@ -1070,7 +1161,10 @@ mod tests {
                 .windows("trusted.example".len())
                 .any(|part| part == b"trusted.example")
         );
-        assert_eq!(load_privacy_policy(&path, Some(&key)).unwrap(), policy);
+        assert_eq!(
+            load_sealed::<PrivacyPolicy>(&path, Some(&key)).unwrap(),
+            policy
+        );
 
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1312,6 +1406,74 @@ mod tests {
         let saved = std::fs::read_to_string(&path).unwrap();
         assert!(!saved.contains("geheim"), "{saved}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shields_and_search_engine_survive_a_restart_but_not_private_mode() {
+        let dir = std::env::temp_dir().join(format!("andromeda-settings-{}", Uuid::new_v4()));
+        let session = dir.join("session.json");
+        let mut first = Host::new(Some(session.clone()), Edition::default());
+        first.handle(Command::SetShieldsLevel {
+            level: ShieldsLevelDto::Strict,
+        });
+        first.handle(Command::SetSiteShields {
+            host: "news.test".into(),
+            enabled: false,
+        });
+        first.handle(Command::SetSearchEngine {
+            engine: SearchEngineDto::Brave,
+        });
+        first.handle(Command::SetPrivateMode { enabled: true });
+        first.handle(Command::SetSiteShields {
+            host: "geheim.test".into(),
+            enabled: false,
+        });
+        first.handle(Command::SetPrivateMode { enabled: false });
+        // Erst dieser Befehl schreibt wieder; die private Ausnahme darf nicht dabei sein.
+        first.handle(Command::SetSiteShields {
+            host: "shop.test".into(),
+            enabled: false,
+        });
+
+        let mut second = Host::new(Some(session), Edition::default());
+        let state = state_of(second.handle(Command::GetState));
+        assert_eq!(state.shields_level, ShieldsLevelDto::Strict);
+        assert_eq!(state.search_engine, SearchEngineDto::Brave);
+        assert_eq!(second.blocker.disabled_sites(), ["news.test", "shop.test"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn session_is_only_written_when_it_changed() {
+        let dir = std::env::temp_dir().join(format!("andromeda-write-{}", Uuid::new_v4()));
+        let path = dir.join("session.json");
+        let mut host = Host::new(Some(path.clone()), Edition::default());
+        visit(&mut host, "https://a.example/", "Seite A");
+        std::fs::remove_file(&path).unwrap();
+        host.handle(Command::SetSidePanel { panel: None });
+        assert!(!path.exists());
+        visit(&mut host, "https://b.example/", "Seite B");
+        assert!(path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn request_filter_decides_while_the_host_is_busy() {
+        let mut host = host();
+        let page = Url::parse("https://news.test/").unwrap();
+        let tracker = Url::parse("https://doubleclick.net/x.js").unwrap();
+        let before = host.request_filter();
+        assert!(before.blocks(Some(&page), &tracker, false, true));
+        host.handle(Command::SetSiteShields {
+            host: "news.test".into(),
+            enabled: false,
+        });
+        assert!(before.blocks(Some(&page), &tracker, false, true));
+        assert!(
+            !host
+                .request_filter()
+                .blocks(Some(&page), &tracker, false, true)
+        );
     }
 
     #[test]
