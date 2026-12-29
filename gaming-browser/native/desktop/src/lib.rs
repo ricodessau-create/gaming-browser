@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 mod memory;
 mod shortcuts;
+#[cfg(debug_assertions)]
+mod testkit;
 mod transfers;
 mod updates;
 mod usage;
@@ -1389,22 +1391,8 @@ pub fn run() {
             )?;
             install_shortcuts(app.handle(), &ui);
 
-            // Nur Debug-Builds: Startadresse für den automatischen Test (scripts/smoke.py).
-            if cfg!(debug_assertions) {
-                if let Ok(url) = std::env::var("ANDROMEDA_START_URL") {
-                    let handle = app.handle().clone();
-                    thread::spawn(move || {
-                        thread::sleep(Duration::from_secs(3));
-                        let tab = match apply(&handle, Command::GetState) {
-                            Response::State(state) => state.active_tab_id,
-                            _ => None,
-                        };
-                        if let Some(tab_id) = tab {
-                            apply(&handle, Command::Navigate { tab_id, input: url });
-                        }
-                    });
-                }
-            }
+            #[cfg(debug_assertions)]
+            testkit::start(app.handle());
 
             Ok(())
         })
