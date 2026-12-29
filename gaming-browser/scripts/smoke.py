@@ -61,6 +61,12 @@ const watch = setInterval(() => { const [user, secret] = document.querySelectorA
 beacon("find");
 const watch = setInterval(() => { const text = String(getSelection());
   if (text) { clearInterval(watch); beacon("found", {text}); } }, 100);</script>""",
+    # Viele Bilder, während die Seite ständig ihren Titel ändert (hält den Kern beschäftigt).
+    "/images": """<script>
+let n = 0; const titles = setInterval(() => { document.title = "t" + n++; }, 1);
+for (let i = 0; i < 300; i++) setTimeout(() => {
+  new Image().src = "/burst.png?" + i; new Image().src = "http://hotjar.com:8099/burst-tracker.png?" + i; }, i * 10);
+setTimeout(() => { clearInterval(titles); beacon("images"); }, 4000);</script>""",
     "/cached": """<script src="/cached.js"></script><script>beacon("cached")</script>""",
 }
 
@@ -318,6 +324,22 @@ def switches(app):
     app.open("/plain")
 
 
+def blocks_under_load(app):
+    """Kein einziges Bild und kein Tracker darf durchrutschen, während der Kern arbeitet."""
+    app.privacy(imagesEnabled=False)
+    try:
+        app.open("/images")
+        time.sleep(1)
+        images, trackers = len(requests("/burst.png")), len(requests("/burst-tracker.png"))
+        print(f"   durchgerutscht: {images} Bilder, {trackers} Tracker von je 300")
+        assert not images and not trackers, "Filter lässt unter Last Anfragen durch"
+    finally:
+        app.privacy(imagesEnabled=True)
+    app.open("/images")
+    assert len(requests("/burst.png")) == 300, "Gegenprobe: Bilder fehlen"
+    assert not requests("/burst-tracker.png"), "Tracker rutscht unter Last durch"
+
+
 def private_mode(app):
     app.open("/plain")
     app.open("/plain")
@@ -347,7 +369,9 @@ def clear_cache(app):
 
 
 def downloads(app):
-    folder = pathlib.Path.home() / "Downloads"
+    # Ohne eingerichteten Download-Ordner (GitHub-Linux) nutzt die App ihren eigenen.
+    data = pathlib.Path(os.environ.get("XDG_DATA_HOME") or pathlib.Path.home() / ".local/share")
+    folders = [pathlib.Path.home() / "Downloads", data / "com.andromeda.browser/downloads"]
 
     def entry(name):
         return next((d for d in app.state()["downloads"] if d["url"].startswith(BASE + name)), None)
@@ -362,14 +386,14 @@ def downloads(app):
     until(lambda: requests("/slow-aborted"), 15, "Abbruch beim Server")
     until(lambda: entry("/slow")["status"] == "cancelled", 10, "Status „abgebrochen“")
     time.sleep(1)
-    assert not list(folder.glob("*andromeda-langsam*")), "Teildatei übrig"
+    assert not [f for folder in folders for f in folder.glob("*andromeda-langsam*")], "Teildatei übrig"
 
     time.sleep(5)  # Schutz vor Download-Salven
     go("/quick")
     done = until(lambda: (d := entry("/quick")) and d["status"] == "done" and d, 20, "Download")
-    file = folder / done["fileName"]
     assert "/" not in done["fileName"] and "\\" not in done["fileName"], done
-    assert file.read_bytes() == b"fertig", f"{file} fehlt oder ist falsch"
+    file = next((f / done["fileName"] for f in folders if (f / done["fileName"]).is_file()), None)
+    assert file and file.read_bytes() == b"fertig", f"{done['fileName']} fehlt oder ist falsch"
     file.unlink()
     app.ask("clearDownloads")
     go("/quick")
@@ -423,6 +447,7 @@ CHECKS = [
     ("Passwort ausfüllen", passwords, True),
     ("Suche auf der Seite", find_in_page, True),
     ("Schalter für Bilder und JavaScript", switches, True),
+    ("Filter unter Last", blocks_under_load, True),
     ("Privatmodus trennt Cookies", private_mode, True),
     ("Zwischenspeicher leeren", clear_cache, True),
     ("Seitenleiste", side_panel, True),
