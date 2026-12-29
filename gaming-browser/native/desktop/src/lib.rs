@@ -12,17 +12,20 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, mpsc};
+use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 mod memory;
 mod shortcuts;
+#[cfg(debug_assertions)]
+mod testkit;
+mod titles;
 mod transfers;
 mod updates;
 mod usage;
 
-use browser_host::Host;
+use browser_host::{Host, RequestFilter};
 use ipc_contract::{Command, Response, SidePanelDto, StateDto, TabDto};
 use licensing::Edition;
 use network_engine::{PageRules, PrivacySettings, SitePrivacyOverrides};
@@ -90,6 +93,16 @@ struct Pages {
     sleeping: HashSet<String>,
 }
 
+/// Erste Adresse einer neuen Webview. Geladen wird sie erst, wenn der Filter steht; ändert
+/// sich das Ziel vorher, gilt das neue. Bis dahin darf nichts die Webview navigieren.
+struct FirstLoad {
+    /// Unterscheidet neu gebaute Webviews mit demselben Namen.
+    id: u64,
+    url: Url,
+    /// Strikt: Der Filter ließ sich nicht installieren, die Seite bleibt leer.
+    failed: bool,
+}
+
 /// Effektive Schalter der Website plus ausdrückliche Ausnahmen. Ändert sich das Profil,
 /// wird die Webview neu erzeugt, damit nichts vom alten Stand weiterläuft.
 #[derive(Debug, Clone, PartialEq)]
@@ -148,10 +161,16 @@ struct AppState {
     memory_mb: AtomicU64,
     /// Verbrauch je Tab (nur Windows gefüllt).
     usage: Mutex<usage::Meter>,
+    titles: Mutex<titles::Titles>,
     /// Blockierte Anfragen der geladenen Seite je Webview (nur Windows zählbar).
     blocked: Mutex<HashMap<String, u32>>,
     host: Mutex<Host>,
+    /// Regeln für den Windows-Netzfilter. Eigene, nur kurz gehaltene Sperre: Der Filter
+    /// fragt im Haupt-Thread und darf weder auf den Host warten noch ungeprüft durchlassen.
+    filter: RwLock<RequestFilter>,
     pages: Mutex<Pages>,
+    /// Name der Webview → noch nicht geladene erste Adresse. Nur kurz sperren.
+    first_loads: Mutex<HashMap<String, FirstLoad>>,
     /// Sorgt dafür, dass immer nur ein Befehl samt Abgleich läuft.
     serial: Mutex<()>,
     /// Laufende Downloads: Adresse → Kennungen (Reihenfolge der Anfragen).
@@ -163,6 +182,60 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Merkt die erste Adresse einer neuen Webview vor und liefert deren Kennung.
+fn expect_first_load(app: &AppHandle, label: &str, url: Url) -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let failed = false;
+    let state = app.state::<AppState>();
+    lock(&state.first_loads).insert(label.to_string(), FirstLoad { id, url, failed });
+    id
+}
+
+/// Der Filter steht: aktuelle erste Adresse laden. Ohne `id` nur, wenn sie zuvor an einem
+/// fehlgeschlagenen Filter hing. `true`, wenn die Webview noch auf ihre erste Adresse wartete.
+fn start_first_load(app: &AppHandle, webview: &Webview, id: Option<u64>) -> bool {
+    let state = app.state::<AppState>();
+    let label = webview.label();
+    let url = {
+        let mut waiting = lock(&state.first_loads);
+        let Some(first) = waiting.get(label) else {
+            return false;
+        };
+        if id.map_or(!first.failed, |id| id != first.id) {
+            return true;
+        }
+        waiting.remove(label).map(|first| first.url)
+    };
+    if let Some(url) = url {
+        let _ = webview.navigate(url);
+    }
+    true
+}
+
+/// Strikt: Diese Webview bleibt leer, bis sich die Regeln ändern.
+fn first_load_failed(app: &AppHandle, label: &str, id: u64) {
+    let state = app.state::<AppState>();
+    if let Some(first) = lock(&state.first_loads).get_mut(label)
+        && first.id == id
+    {
+        first.failed = true;
+    }
+}
+
+/// Navigiert eine Webview, aber nie an einem noch fehlenden Filter vorbei.
+fn navigate_page(app: &AppHandle, webview: &Webview, url: Url) {
+    let state = app.state::<AppState>();
+    let mut waiting = lock(&state.first_loads);
+    match waiting.get_mut(webview.label()) {
+        Some(first) => first.url = url,
+        // Unter der Sperre, damit eine gerade startende erste Adresse nicht danach kommt.
+        None => {
+            let _ = webview.navigate(url);
+        }
+    }
 }
 
 fn page_label(tab_id: &str) -> String {
@@ -229,6 +302,12 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
     let (response, snapshot) = {
         let mut host = lock(&state.host);
         let response = host.handle(command);
+        // Vor dem Abgleich: Neu geladene Seiten sollen schon die neuen Regeln treffen.
+        let filter = host.request_filter();
+        *state
+            .filter
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = filter;
         let snapshot = match host.handle(Command::GetState) {
             Response::State(snapshot) => Some(snapshot),
             _ => None,
@@ -553,6 +632,34 @@ fn apply_later(app: &AppHandle, command: Command) {
     });
 }
 
+fn title_changed(app: &AppHandle, tab_id: &str, title: String) {
+    let show = |app: &AppHandle, tab_id: &str, title: String| {
+        apply_later(
+            app,
+            Command::FinishLoading {
+                tab_id: tab_id.to_string(),
+                title,
+                success: true,
+            },
+        );
+    };
+    let next = lock(&app.state::<AppState>().titles).changed(tab_id, title, Instant::now());
+    match next {
+        titles::Next::Now(title) => show(app, tab_id, title),
+        titles::Next::Waiting => {}
+        titles::Next::After(pause) => {
+            let (app, tab_id) = (app.clone(), tab_id.to_string());
+            thread::spawn(move || {
+                thread::sleep(pause);
+                let title = lock(&app.state::<AppState>().titles).take(&tab_id, Instant::now());
+                if let Some(title) = title {
+                    show(&app, &tab_id, title);
+                }
+            });
+        }
+    }
+}
+
 /// Übernimmt die Adresse, die die Hauptseite tatsächlich geladen hat (nie die eines Rahmens).
 fn page_committed(app: &AppHandle, tab_id: String, url: String) {
     let app = app.clone();
@@ -702,7 +809,9 @@ fn create_page(
                 return;
             }
             if matches!(payload.event(), PageLoadEvent::Started) {
-                lock(&load_app.state::<AppState>().blocked).remove(webview.label());
+                let state = load_app.state::<AppState>();
+                lock(&state.blocked).remove(webview.label());
+                lock(&state.titles).forget(&load_tab);
                 page_committed(&load_app, load_tab.clone(), payload.url().to_string());
             } else {
                 apply_later(
@@ -716,14 +825,7 @@ fn create_page(
             }
         })
         .on_document_title_changed(move |_webview, title| {
-            apply_later(
-                &title_app,
-                Command::FinishLoading {
-                    tab_id: title_tab.clone(),
-                    title,
-                    success: true,
-                },
-            );
+            title_changed(&title_app, &title_tab, title);
         })
         // Popups werden nie automatisch geöffnet; Webadressen landen in einem neuen Tab.
         .on_new_window(move |url, _features| {
@@ -765,14 +867,8 @@ fn create_page(
             transfers::watch(app, &webview);
             #[cfg(target_os = "linux")]
             install_link_clicks(app, &webview);
-            install_shields(
-                app,
-                &webview,
-                rules,
-                defer_load.then_some(url),
-                false,
-                fail_closed,
-            );
+            let first = defer_load.then(|| expect_first_load(app, webview.label(), url));
+            install_shields(app, &webview, rules, first, fail_closed);
         }
         Err(error) => eprintln!(
             "Webview für Tab {} konnte nicht erzeugt werden: {error}",
@@ -897,6 +993,8 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
         pages.last_active.remove(&id);
         pages.sleeping.remove(&id);
         pages.zoom.remove(&id);
+        lock(&state.titles).forget(&id);
+        lock(&state.first_loads).remove(&page_label(&id));
     }
 
     sync_side_panel(app, &window, &mut pages, snapshot);
@@ -967,7 +1065,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
             }
             Some(last) if last != tab.url => {
                 if let (Some(webview), Ok(url)) = (app.get_webview(&name), tab.url.parse::<Url>()) {
-                    let _ = webview.navigate(url);
+                    navigate_page(app, &webview, url);
                 }
                 pages.loaded.insert(tab.id.clone(), tab.url.clone());
             }
@@ -982,7 +1080,7 @@ fn sync_pages(app: &AppHandle, snapshot: &StateDto) {
                 let fail_closed = Url::parse(&tab.url).is_ok_and(|url| {
                     lock(&app.state::<AppState>().host).shields_fail_closed_for(&url)
                 });
-                install_shields(app, &webview, rules, None, true, fail_closed);
+                install_shields(app, &webview, rules, None, fail_closed);
             }
             pages.filters.insert(tab.id.clone(), wanted);
         }
@@ -1335,13 +1433,17 @@ pub fn run() {
                 .and_then(|dir| secure_store::default_key(&dir).ok());
             let session_path = key.as_ref().and(session_path);
 
+            let host = Host::with_key(session_path, Edition::Free, key);
             app.manage(AppState {
+                filter: RwLock::new(host.request_filter()),
                 pending_downloads: Mutex::new(HashMap::new()),
                 memory_mb: AtomicU64::new(0),
                 usage: Mutex::new(usage::Meter::default()),
+                titles: Mutex::new(titles::Titles::default()),
                 blocked: Mutex::new(HashMap::new()),
-                host: Mutex::new(Host::with_key(session_path, Edition::Free, key)),
+                host: Mutex::new(host),
                 pages: Mutex::new(Pages::default()),
+                first_loads: Mutex::new(HashMap::new()),
                 download_guard: Mutex::new(DownloadGuard::default()),
                 serial: Mutex::new(()),
             });
@@ -1389,22 +1491,8 @@ pub fn run() {
             )?;
             install_shortcuts(app.handle(), &ui);
 
-            // Nur Debug-Builds: Startadresse für den automatischen Test (scripts/smoke.py).
-            if cfg!(debug_assertions) {
-                if let Ok(url) = std::env::var("ANDROMEDA_START_URL") {
-                    let handle = app.handle().clone();
-                    thread::spawn(move || {
-                        thread::sleep(Duration::from_secs(3));
-                        let tab = match apply(&handle, Command::GetState) {
-                            Response::State(state) => state.active_tab_id,
-                            _ => None,
-                        };
-                        if let Some(tab_id) = tab {
-                            apply(&handle, Command::Navigate { tab_id, input: url });
-                        }
-                    });
-                }
-            }
+            #[cfg(debug_assertions)]
+            testkit::start(app.handle());
 
             Ok(())
         })
@@ -1454,15 +1542,14 @@ fn rules_id(rules: &Option<PageRules>) -> String {
     rules.as_ref().map(|(id, _)| id.clone()).unwrap_or_default()
 }
 
-/// Setzt den Content-Blocker einer Seiten-Webview. Danach wird optional die Zielseite geladen
-/// bzw. die Seite neu geladen (wenn sich die Regeln bei laufender Seite ändern).
+/// Setzt den Content-Blocker einer Seiten-Webview. `first` ist die Kennung einer neuen
+/// Webview, die danach ihre erste Adresse lädt; sonst wird die laufende Seite neu geladen.
 #[cfg(target_os = "linux")]
 fn install_shields(
     app: &AppHandle,
     webview: &Webview,
     rules: Option<PageRules>,
-    then_load: Option<Url>,
-    reload: bool,
+    first: Option<u64>,
     fail_closed: bool,
 ) {
     let store_dir = app
@@ -1470,79 +1557,98 @@ fn install_shields(
         .app_data_dir()
         .map(|dir| dir.join("shield-filters"))
         .unwrap_or_else(|_| std::env::temp_dir().join("andromeda-shield-filters"));
-    let after = webview.clone();
-    let fallback_load = then_load.clone();
-    if let Err(error) = webview.with_webview(move |platform| {
-        let view = platform.inner();
-        webkit_filter::apply(&view, &store_dir, rules, move |ok| {
+    let finish = {
+        let (app, webview) = (app.clone(), webview.clone());
+        move |ok: bool| {
             if !ok {
                 eprintln!("Shields: Filter fehlgeschlagen (Seite ungefiltert)");
                 if fail_closed {
                     // Strikt: nicht ungefiltert laden; die Seite bleibt leer.
-                    let _ = after.navigate(blank_url());
+                    if let Some(id) = first {
+                        first_load_failed(&app, webview.label(), id);
+                    }
+                    let _ = webview.navigate(blank_url());
                     return;
                 }
             }
-            if let Some(url) = then_load {
-                let _ = after.navigate(url);
-            } else if reload {
-                let _ = after.reload();
+            if !start_first_load(&app, &webview, first) && first.is_none() {
+                let _ = webview.reload();
             }
-        });
+        }
+    };
+    let done = finish.clone();
+    if let Err(error) = webview.with_webview(move |platform| {
+        webkit_filter::apply(&platform.inner(), &store_dir, rules, done);
     }) {
         eprintln!("Shields konnten nicht installiert werden: {error}");
-        if fail_closed {
-            // Auch ein Fehler beim Zugriff auf die native Webview darf Strikt nicht umgehen.
-            let _ = webview.navigate(blank_url());
-        } else if let Some(url) = fallback_load {
-            let _ = webview.navigate(url);
-        }
+        // Auch ein Fehler beim Zugriff auf die native Webview darf Strikt nicht umgehen.
+        finish(false);
     }
 }
 
-/// Windows: Filter einmal je Webview anhängen; er fragt den Host bei jeder Anfrage neu,
-/// deshalb genügt bei geänderten Regeln ein Neuladen.
+/// Windows: Filter einmal je Webview anhängen; er fragt bei jeder Anfrage den aktuellen Stand
+/// der Regeln ab, deshalb genügt bei geänderten Regeln ein Neuladen.
 #[cfg(windows)]
 fn install_shields(
     app: &AppHandle,
     webview: &Webview,
     _rules: Option<PageRules>,
-    then_load: Option<Url>,
-    reload: bool,
+    first: Option<u64>,
     fail_closed: bool,
 ) {
-    if reload {
-        let _ = webview.reload();
+    let Some(id) = first else {
+        let waiting = if fail_closed {
+            lock(&app.state::<AppState>().first_loads).contains_key(webview.label())
+        } else {
+            start_first_load(app, webview, None)
+        };
+        if !waiting {
+            let _ = webview.reload();
+        }
         return;
-    }
+    };
     let filter_app = app.clone();
-    let after = webview.clone();
-    let fallback = then_load.clone();
     let label = webview.label().to_string();
     // Vor `with_webview` lesen: im Hauptthread darf der Host nicht gesperrt werden.
-    let block_cookies = then_load.as_ref().is_some_and(|url| {
-        !page_profile(app, url.as_str())
-            .settings
-            .third_party_cookies_enabled
-    });
+    let block_cookies = {
+        let state = app.state::<AppState>();
+        let url = lock(&state.first_loads)
+            .get(&label)
+            .map(|first| first.url.to_string());
+        url.is_some_and(|url| !page_profile(app, &url).settings.third_party_cookies_enabled)
+    };
+    // `true` = Schutz steht. Außerhalb des WebView2-Rückrufs navigieren.
+    let finish = {
+        let (app, webview) = (app.clone(), webview.clone());
+        move |protected: bool| {
+            if !protected && fail_closed {
+                first_load_failed(&app, webview.label(), id);
+                return;
+            }
+            let (app, webview) = (app.clone(), webview.clone());
+            thread::spawn(move || {
+                start_first_load(&app, &webview, Some(id));
+            });
+        }
+    };
+    let done = finish.clone();
     let result = webview.with_webview(move |platform| {
         let block = move |request: &webkit_filter::Request| {
             let Ok(url) = Url::parse(&request.url) else {
                 return false;
             };
             let page = Url::parse(&request.page).ok();
-            // `try_lock`: dieser Aufruf kommt im Hauptthread und darf nie hängen.
             let state = filter_app.state::<AppState>();
-            let blocks = match state.host.try_lock() {
-                Ok(host) => host.blocks_subresource(
+            let blocks = state
+                .filter
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .blocks(
                     page.as_ref(),
                     &url,
                     request.kind == webkit_filter::RequestKind::Image,
                     request.kind == webkit_filter::RequestKind::Script,
-                ),
-                // Nicht mitzählen: keine Regel, nur vorsorglich gesperrt.
-                Err(_) => return fail_closed,
-            };
+                );
             if blocks {
                 let mut blocked = lock(&state.blocked);
                 let count = blocked.entry(label.clone()).or_default();
@@ -1555,52 +1661,45 @@ fn install_shields(
         if let Err(error) = &installed {
             eprintln!("Shields konnten nicht installiert werden: {error}");
         }
-        let Some(url) = then_load else {
-            return;
-        };
-        if installed.is_err() && fail_closed {
+        if installed.is_err() || !block_cookies {
+            done(installed.is_ok());
             return;
         }
-        // Außerhalb des WebView2-Rückrufs navigieren.
-        let navigate = move || {
-            thread::spawn(move || {
-                let _ = after.navigate(url);
-            });
-        };
-        if !block_cookies {
-            navigate();
-            return;
-        }
+        let answered = done.clone();
         let requested =
             webkit_filter::block_third_party_cookies(&platform.controller(), move |result| {
                 if let Err(error) = &result {
                     eprintln!("Drittanbieter-Cookies nicht gesperrt: {error}");
                 }
-                if result.is_ok() || !fail_closed {
-                    navigate();
-                }
+                answered(result.is_ok());
             });
         if let Err(error) = requested {
             eprintln!("Drittanbieter-Cookies nicht gesperrt: {error}");
+            done(false);
         }
     });
-    if result.is_err() && !fail_closed {
-        if let Some(url) = fallback {
-            let _ = webview.navigate(url);
-        }
+    if result.is_err() {
+        finish(false);
     }
 }
 
-/// macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md).
+/// macOS: noch kein nativer Filter (siehe ARBEITSANWEISUNG.md). Nur Strikt hält die erste
+/// Adresse zurück; ohne Strikt darf sie laden.
 #[cfg(not(any(target_os = "linux", windows)))]
 fn install_shields(
-    _app: &AppHandle,
-    _webview: &Webview,
+    app: &AppHandle,
+    webview: &Webview,
     _rules: Option<PageRules>,
-    _then_load: Option<Url>,
-    _reload: bool,
-    _fail_closed: bool,
+    first: Option<u64>,
+    fail_closed: bool,
 ) {
+    match first {
+        Some(id) => first_load_failed(app, webview.label(), id),
+        None if !fail_closed => {
+            start_first_load(app, webview, None);
+        }
+        None => {}
+    }
 }
 
 #[cfg(target_os = "linux")]

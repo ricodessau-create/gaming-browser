@@ -69,7 +69,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [x] `.github/workflows/installer.yml` baut Installer (Windows NSIS, Linux deb/AppImage, macOS dmg) als Actions-Artefakte. Unsigniert: Windows/macOS warnen beim Start. Kein Auto-Update.
 - [ ] macOS: nativer Netzfilter (WKContentRuleList) fehlt weiter.
 
-**Achtung (26.12.2026):** GitHub Actions startet seit dem Merge von PR #18 nicht mehr („account payments have failed or spending limit“). Rico muss das unter Billing prüfen. Letzter vollständig grüner Stand: CI 51945860401, Installer 51945860471 (gleicher Code wie `main`).
+**Actions (29.12.2026):** Das Repo ist jetzt öffentlich, Builds kosten nichts mehr. `Andromeda CI` ist an; `Andromeda Installer` ist auf Ricos Wunsch pausiert (vor dem Bauen erst einschalten). Mac-Runner sind oft überlastet und brechen nach langer Wartezeit ab. **Nie Schlüssel oder Zugangsdaten einchecken.**
 
 **Actions-Minuten sparen (26.12.2026):** Installer nur manuell, macOS-CI nur manuell, keine Doppelläufe mehr. Vor Releases die CI einmal manuell starten.
 
@@ -195,7 +195,17 @@ Beginn des Gaming-Pakets (Reihenfolge: Limiter, Hot-Tabs-Killer, Seitenleiste Tw
 - [x] In Xvfb geprüft: Panel, Themenwechsel, Smoke-Test. Ton und Windows-Verhalten nicht geprüft.
 - [ ] macOS: Knopf „Zwischenspeicher leeren“ ausblenden oder umsetzen (mit den macOS-Lücken).
 
-Nächstes: (1) Auto-Updater und Download über die Homepage, (2) Sync als verschlüsselte Export-/Importdatei, (3) Erweiterungen prüfen, (4) macOS-Lücken, (5) CI ab 01.01.
+## Schritt 55 – Echte App in der CI geprüft, Filterlücken geschlossen (29.12.2026)
+
+- [x] Testkanal `native/desktop/src/testkit.rs`: nur in Debug-Builds und nur mit `ANDROMEDA_TESTKIT=1`; ein JSON-Befehl je Zeile auf stdin. `scripts/smoke.py` steuert damit die echte App und prüft am lokalen Server, was ankommt. **Neue Funktionen dort mit einer Prüfung ergänzen.**
+- [x] Unter echtem Windows/WebView2 bestätigt (CI 52576203368): Tracker- und Bildersperre, Zähler je Seite, Drittanbieter-Cookies, CPU- und Netzwerk-Limit, Verbrauch je Tab, Speichermessung, Stumm-Befehl, Passwort-Tresor mit Schlüsselbund und Ausfüllen, Seitensuche, JavaScript-Schalter, Privatmodus, Zwischenspeicher, Downloads mit Fortschritt/Abbruch/Salvenschutz, Sitzung nach Neustart, Tab-Schlaf. Damit sind die Vermerke „nie unter Windows ausgeführt“ in den Schritten 36–54 dafür überholt.
+- [x] Lücke Windows: Der Filter ließ Anfragen ungeprüft durch, wenn der Host gerade gesperrt war. Er nutzt jetzt einen eigenen Regelstand (`RequestFilter`, `AppState::filter`).
+- [x] Lücke Linux, auch Windows abgesichert: Eine neue Webview konnte navigieren, bevor ihr Filter stand. Erste Adresse jetzt über `first_loads`; Webviews nur noch mit `navigate_page` navigieren.
+- [x] Shields-Stufe, Websites ohne Shields und Suchmaschine gingen beim Neustart verloren; jetzt verschlüsselt in `settings.json`.
+- [x] Titel höchstens einmal je Sekunde (`titles.rs`), Sitzung nur bei Änderung schreiben.
+- [ ] Nicht geprüft: Tastenkürzel, Ton (hörbar stumm), Dateidialog, Dateimanager, Twitch/Discord/WhatsApp und YouTube mit echter Anmeldung, Aussehen unter Windows, macOS insgesamt.
+
+Nächstes: (1) Auto-Updater (braucht einen Signierschlüssel; Rico entscheidet) und Download über die Homepage, (2) Sync als verschlüsselte Export-/Importdatei, (3) Erweiterungen prüfen, (4) macOS-Lücken.
 
 ## Version 1.0 (Umfang)
 

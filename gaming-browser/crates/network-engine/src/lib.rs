@@ -430,6 +430,13 @@ impl ContentBlocker {
         }
     }
 
+    /// Websites ohne Shields, sortiert (zum Speichern).
+    pub fn disabled_sites(&self) -> Vec<String> {
+        let mut sites: Vec<String> = self.disabled_sites.iter().cloned().collect();
+        sites.sort();
+        sites
+    }
+
     pub fn is_site_enabled(&self, host: &str) -> bool {
         !self
             .disabled_sites
