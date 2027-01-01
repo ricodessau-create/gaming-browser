@@ -11,7 +11,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 ## Noch zu erledigen – Priorität
 
 ### Datenschutz und Inhaltskontrolle
-- [ ] Berechtigungsdialoge (einmalig / Sitzung / dauerhaft / verweigern) für Kamera, Mikrofon, Standort, Benachrichtigungen; bisher wird nur bei ausdrücklicher Website-Ausnahme erlaubt, sonst abgelehnt.
+- [ ] Berechtigungsabfrage: Schritt 56 ist gebaut (Anfrage wird abgelehnt, Leiste „Erlauben und neu laden / Nie erlauben“ setzt die Website-Ausnahme). Offen: live prüfen (echte Seite mit Kamera/Standort), „Nur dieses Mal/Sitzung“ statt dauerhaft, Liste erteilter Rechte je Website zum Widerrufen in der Seitenleiste.
 - [ ] Nativer Tracker-/Werbefilter auf **macOS** (WKContentRuleList) fehlt; macOS insgesamt kaum geprüft.
 - [ ] EasyList/EasyPrivacy (bisher nur StevenBlack-Hosts-Liste plus feste kosmetische Selektoren).
 - [ ] Fingerprinting-Schutz messbar umsetzen.
@@ -34,6 +34,11 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Alte, bereits in `main` enthaltene Branches (`claude/*`, `work/andromeda-ci-hardening`) können auf GitHub gelöscht werden (aus der Sandbox nicht möglich: Löschen wird vom Proxy blockiert).
 
 **YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
+
+## Schritt 56 – Berechtigungsabfrage (1.1.2027)
+- `native/desktop/src/lib.rs`: `permission_decision` → `Allow` (Schalter an und Website ausdrücklich erlaubt), `Deny` (Schalter aus oder Website ausdrücklich verboten) oder `Ask(schlüssel)` (Schalter an, keine Entscheidung). Die Engine bekommt bei `Ask` immer `Deny`; zusätzlich geht das Event `permission-request` `{origin, key}` an die Oberfläche (nur http/https). Vorher entschied bei `Ask` die Engine selbst (unter Windows mit WebView2-eigener Abfrage).
+- `App.tsx`: Leiste `.permission-bar`; „Erlauben und neu laden“ setzt per `setSitePrivacyOverrides` die Ausnahme `true` und lädt den Tab neu, „Nie erlauben“ setzt `false`. Schlüssel/Texte: `PERMISSION_LABELS`.
+- Test: `permission_is_never_granted_without_explicit_site_choice`. Geprüft: fmt, clippy, Tests, tsc, lint, build. Nicht live geprüft.
 
 ## Schritt 34 – Datenschutz-Schalter wirken (26.12.2026)
 

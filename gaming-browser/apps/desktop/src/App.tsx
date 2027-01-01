@@ -33,6 +33,14 @@ import { DownloadsPanel, GamePanel, LibraryPanel, ResourcePanel, SettingsPanel, 
 import { PasswordsPanel } from "./components/passwords";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri, sendCommand } from "./bridge/transport";
+
+const PERMISSION_LABELS: Record<string, string> = {
+  cameraEnabled: "die Kamera",
+  microphoneEnabled: "das Mikrofon",
+  locationEnabled: "deinen Standort",
+  notificationsEnabled: "Benachrichtigungen senden",
+  clipboardEnabled: "die Zwischenablage lesen"
+};
 import { useHost } from "./hooks/useHost";
 import { usePageViewport } from "./hooks/usePageViewport";
 
@@ -125,6 +133,33 @@ export default function App() {
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
   const findRef = useRef<HTMLInputElement>(null);
+  const [permissionAsk, setPermissionAsk] = useState<{ origin: string; key: string } | null>(null);
+
+  // Eine Seite hat Kamera, Mikro, Standort o. Ä. verlangt. Die Anfrage wurde schon abgelehnt;
+  // erst nach ausdrücklichem Klick wird die Website-Ausnahme gesetzt und neu geladen.
+  useEffect(() => {
+    if (!isTauri) return;
+    const unlisten = listen<{ origin: string; key: string }>("permission-request", (event) => {
+      if (PERMISSION_LABELS[event.payload.key]) setPermissionAsk(event.payload);
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  async function answerPermission(allow: boolean) {
+    const ask = permissionAsk;
+    setPermissionAsk(null);
+    if (!ask) return;
+    const response = await sendCommand({ type: "getPrivacyPolicy" });
+    if (response.type !== "privacyPolicy") return;
+    const current = response.payload.sites[ask.origin] ?? {};
+    await sendCommand({
+      type: "setSitePrivacyOverrides",
+      payload: { url: ask.origin, overrides: { ...current, [ask.key]: allow } }
+    });
+    if (allow && activeTab) void send({ type: "reload", payload: { tabId: activeTab.id } });
+  }
 
   // Kürzel fängt die Desktop-App nativ ab (auch wenn eine Webseite den Fokus hat) und meldet
   // hier nur, was die Oberfläche selbst tun muss.
@@ -555,6 +590,24 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          {permissionAsk && (
+            <div className="permission-bar" role="alertdialog" aria-label="Berechtigung">
+              <span>
+                <strong>{permissionAsk.origin.replace(/^https?:\/\//, "")}</strong> möchte{" "}
+                {PERMISSION_LABELS[permissionAsk.key]} nutzen. Die Anfrage wurde vorerst abgelehnt.
+              </span>
+              <button type="button" onClick={() => void answerPermission(true)}>
+                Erlauben und neu laden
+              </button>
+              <button type="button" onClick={() => void answerPermission(false)}>
+                Nie erlauben
+              </button>
+              <button type="button" aria-label="Schließen" onClick={() => setPermissionAsk(null)}>
+                ✕
+              </button>
+            </div>
+          )}
 
           {findOpen && (
             <form
