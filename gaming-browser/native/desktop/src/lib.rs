@@ -1607,7 +1607,14 @@ fn install_shields(
         let (app, webview) = (app.clone(), webview.clone());
         move |ok: bool| {
             if !ok {
-                eprintln!("Shields: Filter fehlgeschlagen (Seite ungefiltert)");
+                eprintln!(
+                    "Shields: Filter fehlgeschlagen ({})",
+                    if fail_closed {
+                        "Seite bleibt leer"
+                    } else {
+                        "Seite ungefiltert"
+                    }
+                );
                 if fail_closed {
                     // Strikt: nicht ungefiltert laden; die Seite bleibt leer.
                     if let Some(id) = first {

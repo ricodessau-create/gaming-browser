@@ -16,7 +16,6 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] EasyList/EasyPrivacy (bisher nur StevenBlack-Hosts-Liste plus feste kosmetische Selektoren).
 - [ ] Fingerprinting-Schutz messbar umsetzen.
 - [ ] YouTube-Filter gegen echtes YouTube prüfen (bisher nur nachgebaute Seite); keine 100-Prozent-Garantie behaupten.
-- [ ] Fail-closed-Pfad für „Strikt“ live testen (Fehler erzwingen, z. B. `shield-filters` als Datei statt Ordner) und Fehlermeldung in der Oberfläche bewerten.
 - [ ] Gespeicherte Berechtigungsentscheidungen außerhalb des Tauri-Handlers separat testen (Windows: WebView2-Speicher zurücksetzen).
 
 ### Funktionen
@@ -39,6 +38,9 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - `native/desktop/src/lib.rs`: `permission_decision` → `Allow` (Schalter an und Website ausdrücklich erlaubt), `Deny` (Schalter aus oder Website ausdrücklich verboten) oder `Ask(schlüssel)` (Schalter an, keine Entscheidung). Die Engine bekommt bei `Ask` immer `Deny`; zusätzlich geht das Event `permission-request` `{origin, key}` an die Oberfläche (nur http/https). Vorher entschied bei `Ask` die Engine selbst (unter Windows mit WebView2-eigener Abfrage).
 - `App.tsx`: Leiste `.permission-bar`; „Erlauben und neu laden“ setzt per `setSitePrivacyOverrides` die Ausnahme `true` und lädt den Tab neu, „Nie erlauben“ setzt `false`. Schlüssel/Texte: `PERMISSION_LABELS`.
 - Test: `permission_is_never_granted_without_explicit_site_choice`. Geprüft: fmt, clippy, Tests, tsc, lint, build. Nicht live geprüft.
+
+## Schritt 57 – Fail-closed „Strikt“ live bestätigt (1.1.2027)
+Echte App im Testmodus (Xvfb, `XDG_DATA_HOME` auf Temp-Ordner, `shield-filters` als **Datei** statt Ordner, Stufe Strikt, Seite von lokalem Server): Der Server bekam **keine einzige Anfrage**, der Tab blieb leer („Neuer Tab“). Kontrolllauf mit intaktem Filter lud die Seite normal. Log bei Fehler jetzt „Seite bleibt leer“ statt fälschlich „ungefiltert“. Unter Standard lädt die Seite bei Filterfehler weiter (bewusst, Log „ungefiltert“). Nicht geprüft: die Fehlermeldung, die der Nutzer in der Oberfläche sieht.
 
 ## Schritt 34 – Datenschutz-Schalter wirken (26.12.2026)
 
