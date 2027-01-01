@@ -131,22 +131,56 @@ fn page_profile(app: &AppHandle, url: &str) -> PageProfile {
 /// Zugriff wird nur gewährt, wenn die Website ausdrücklich freigegeben ist. Die globale
 /// Vorgabe allein überlässt die Entscheidung der Engine (WebKitGTK lehnt dann ab).
 fn permission_response(kind: PermissionKind, profile: &PageProfile) -> PermissionResponse {
+    match permission_decision(kind, profile) {
+        PermissionDecision::Allow => PermissionResponse::Allow,
+        // Unentschiedene Anfragen werden abgelehnt; die Oberfläche fragt den Nutzer.
+        PermissionDecision::Ask(_) | PermissionDecision::Deny => PermissionResponse::Deny,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PermissionDecision {
+    Allow,
+    Deny,
+    /// Noch nicht entschieden: Name des Schalters, den die Oberfläche setzen darf.
+    Ask(&'static str),
+}
+
+fn permission_decision(kind: PermissionKind, profile: &PageProfile) -> PermissionDecision {
     let settings = &profile.settings;
     let site = &profile.overrides;
-    let (enabled, granted) = match kind {
-        PermissionKind::Camera => (settings.camera_enabled, site.camera_enabled),
-        PermissionKind::Microphone => (settings.microphone_enabled, site.microphone_enabled),
-        PermissionKind::Geolocation => (settings.location_enabled, site.location_enabled),
-        PermissionKind::Notifications => {
-            (settings.notifications_enabled, site.notifications_enabled)
-        }
-        PermissionKind::ClipboardRead => (settings.clipboard_enabled, site.clipboard_enabled),
-        _ => (false, None),
+    let (enabled, granted, key) = match kind {
+        PermissionKind::Camera => (
+            settings.camera_enabled,
+            site.camera_enabled,
+            "cameraEnabled",
+        ),
+        PermissionKind::Microphone => (
+            settings.microphone_enabled,
+            site.microphone_enabled,
+            "microphoneEnabled",
+        ),
+        PermissionKind::Geolocation => (
+            settings.location_enabled,
+            site.location_enabled,
+            "locationEnabled",
+        ),
+        PermissionKind::Notifications => (
+            settings.notifications_enabled,
+            site.notifications_enabled,
+            "notificationsEnabled",
+        ),
+        PermissionKind::ClipboardRead => (
+            settings.clipboard_enabled,
+            site.clipboard_enabled,
+            "clipboardEnabled",
+        ),
+        _ => return PermissionDecision::Deny,
     };
     match (enabled, granted) {
-        (false, _) => PermissionResponse::Deny,
-        (true, Some(true)) => PermissionResponse::Allow,
-        (true, _) => PermissionResponse::Default,
+        (false, _) | (true, Some(false)) => PermissionDecision::Deny,
+        (true, Some(true)) => PermissionDecision::Allow,
+        (true, None) => PermissionDecision::Ask(key),
     }
 }
 
@@ -798,7 +832,19 @@ fn create_page(
         // Maßgeblich ist die Website, die gerade wirklich angezeigt wird.
         .on_permission_request(move |webview, kind| {
             let url = webview.url().map(|url| url.to_string()).unwrap_or_default();
-            permission_response(kind, &page_profile(&permission_app, &url))
+            let profile = page_profile(&permission_app, &url);
+            if let PermissionDecision::Ask(key) = permission_decision(kind, &profile) {
+                if let Ok(parsed) = url.parse::<Url>() {
+                    if matches!(parsed.scheme(), "http" | "https") {
+                        let _ = permission_app.emit_to(
+                            UI_LABEL,
+                            "permission-request",
+                            serde_json::json!({ "origin": parsed.origin().ascii_serialization(), "key": key }),
+                        );
+                    }
+                }
+            }
+            permission_response(kind, &profile)
         })
         .on_navigation({
             let profile = profile.clone();
@@ -1858,6 +1904,37 @@ fn download_directory(app: &AppHandle) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn profile(global: bool, site: Option<bool>) -> PageProfile {
+        PageProfile {
+            settings: PrivacySettings {
+                camera_enabled: global,
+                ..PrivacySettings::default()
+            },
+            overrides: SitePrivacyOverrides {
+                camera_enabled: site,
+                ..SitePrivacyOverrides::default()
+            },
+        }
+    }
+
+    #[test]
+    fn permission_is_never_granted_without_explicit_site_choice() {
+        use PermissionDecision::*;
+        let kind = PermissionKind::Camera;
+        assert_eq!(
+            permission_decision(kind, &profile(true, None)),
+            Ask("cameraEnabled")
+        );
+        assert_eq!(permission_decision(kind, &profile(true, Some(true))), Allow);
+        assert_eq!(permission_decision(kind, &profile(true, Some(false))), Deny);
+        assert_eq!(permission_decision(kind, &profile(false, Some(true))), Deny);
+        assert_eq!(permission_decision(kind, &profile(false, None)), Deny);
+        assert_eq!(
+            permission_response(kind, &profile(true, None)),
+            PermissionResponse::Deny
+        );
+    }
 
     #[test]
     fn second_download_right_after_another_needs_permission() {
