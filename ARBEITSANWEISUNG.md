@@ -4,52 +4,34 @@ Projekt: **Andromeda Browser** (Repo `ricodessau-create/gaming-browser`, Stand 2
 Nutzer: Deutsch. **Oberste Priorität: Sicherheit und Datenschutz** vor neuen Features.
 Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **Noch zu tun** aufführen.
 
-## Aktueller Stand (18.12.2026)
+## Aktueller Stand (1.1.2027)
 
-- [x] CI-Grundworkflow mit Frontend-Build vor Rust-Checks.
-- [x] Tab-Sleeping mit Ausnahmen für aktive, angeheftete, Audio- und Spieleseiten.
-- [x] Stumm-, Schlaf- und Pin-Indikatoren unabhängig kombinierbar.
-- [x] Berechtigungsanfragen werden auf Windows, macOS und Linux aktuell pauschal abgelehnt.
-- [x] Linux-Shields mit WebKit-Content-Filter und Fail-closed-Verhalten für Strikt.
-- [x] Strikt-Regelgenerierung mit Regressionstest abgesichert.
-- [x] Windows-/macOS-Filter-APIs untersucht; native Filteradapter sind noch nicht implementiert.
-- [x] YouTube, globale Inhaltskontrolle und Website-Ausnahmen als verbindliche Produktanforderung spezifiziert in `PRIVACY-UND-INHALTSKONTROLLE.md`.
-- [x] CI-Lauf 50246977969 für Commit `833c9a38`: Frontend, Ubuntu, Windows und macOS erfolgreich.
+`main` enthält alles bis Schritt 55 (PR #43). Der mit Rico vereinbarte Umfang für Version 1.0 ist gebaut; offen ist sein Windows-Test (er testet erst, wenn alles fertig ist). CI (Ubuntu, Windows; macOS nur manuell) ist grün, inklusive Test der echten App (`scripts/smoke.py`, Testkanal `testkit.rs`). Details je Funktion stehen in den Abschnitten „Schritt 34“ bis „Schritt 55“ unten – dort nachsehen, bevor etwas neu gebaut wird.
 
 ## Noch zu erledigen – Priorität
 
-### Datenschutz, Berechtigungen und Inhaltskontrolle
-- [x] Erstes typisiertes Policy-Datenmodell in `network-engine::PrivacyPolicy`: globale sichere Defaults, Origin-basierte Website-Ausnahmen und effektive Policy-Auflösung; Unit-Tests ergänzt. Verschlüsselte Speicherung/Versionierung noch offen.
-- [x] Privacy-Policy über Host und typisierte IPC-Befehle erreichbar; globale Einstellungen können aus der Oberfläche gelesen und gespeichert werden.
-- [x] Native Durchsetzung unter Linux (Schritt 34). Windows/macOS nur teilweise, dort ungetestet; `automaticDownloads` und `youtubeFiltering` überall noch ohne Wirkung.
-- [ ] Berechtigungsdialoge und Einstellungen für Kamera, Mikrofon, Standort und Benachrichtigungen: einmalig, Sitzung, dauerhaft, verweigern; Ausnahmen pro Origin.
-- [ ] JavaScript, Cookies, Drittanbieter-Cookies, Bilder, Pop-ups, Autoplay, Zwischenablage, WebRTC und automatische Downloads pro Plattform wirksam steuerbar machen.
-- [ ] Globale Einstellungen und Website-Ausnahmen mit klarer Priorität und sofortigem Widerruf umsetzen.
-- [ ] Privatmodus darf keine dauerhaften Policy-Änderungen speichern.
-- [ ] Nativer Tracker-/Werbefilter auf macOS (WKWebView); Windows (Schritt 35) und Linux vorhanden.
-- [ ] Werbe- und Trackerfilter trennen, EasyList/EasyPrivacy sicher laden, versionieren und aktualisieren.
-- [ ] Kosmetische Filter und Cookie-Banner-Regeln ergänzen.
-- [ ] YouTube-spezifische Filter entwickeln und Startwerbung, Mid-Roll, Shorts, Suche, Anmeldung und normale Wiedergabe regressionsprüfen. Keine pauschale Sperre von Hosts, die auch Videowiedergabe liefern; keine 100-Prozent-Garantie behaupten.
-- [ ] Shields-Trefferzähler echt implementieren; keine erfundenen Zähler.
+### Datenschutz und Inhaltskontrolle
+- [ ] Berechtigungsdialoge (einmalig / Sitzung / dauerhaft / verweigern) für Kamera, Mikrofon, Standort, Benachrichtigungen; bisher wird nur bei ausdrücklicher Website-Ausnahme erlaubt, sonst abgelehnt.
+- [ ] Nativer Tracker-/Werbefilter auf **macOS** (WKContentRuleList) fehlt; macOS insgesamt kaum geprüft.
+- [ ] EasyList/EasyPrivacy (bisher nur StevenBlack-Hosts-Liste plus feste kosmetische Selektoren).
 - [ ] Fingerprinting-Schutz messbar umsetzen.
-- [ ] Fail-closed-Pfad für Strikt live testen und UI-Fehlerkommunikation bewerten.
-- [ ] Schlüsselbund-Integration auf Windows/macOS/Desktop-Linux live testen; Fallback- und Fehlerverhalten prüfen.
+- [ ] YouTube-Filter gegen echtes YouTube prüfen (bisher nur nachgebaute Seite); keine 100-Prozent-Garantie behaupten.
+- [ ] Fail-closed-Pfad für „Strikt“ live testen (Fehler erzwingen, z. B. `shield-filters` als Datei statt Ordner) und Fehlermeldung in der Oberfläche bewerten.
+- [ ] Gespeicherte Berechtigungsentscheidungen außerhalb des Tauri-Handlers separat testen (Windows: WebView2-Speicher zurücksetzen).
 
-### Weitere Funktionen
-- [ ] Downloads: Fortschrittsanzeige und Abbrechen; native Möglichkeiten je Plattform untersuchen.
-- [ ] Echte verschachtelte Lesezeichen-Ordner.
-- [ ] Ressourcenmonitor-Panel.
-- [ ] Game-Mode-Durchsetzung (CPU-/Netzwerk-Limits, FPS-Overlay).
-- [ ] Tab-Sleeping und Stummschalten für Windows/macOS.
-- [ ] Erweiterungen, Synchronisierung, Passwortmanager und Lizenzprüfung.
-- [ ] Installer/Auto-Update und vollständige Windows/macOS-Funktionsunterstützung.
+### Funktionen
+- [ ] Verschachtelte Lesezeichen-Ordner (Import flacht auf den innersten Namen ab).
+- [ ] Sync als verschlüsselte Export-/Importdatei, Erweiterungen, Lizenzprüfung.
+- [ ] Auto-Updater (braucht einen Signierschlüssel – Rico entscheidet) und Download über die Homepage; Installer sind unsigniert.
+- [ ] macOS-Lücken (Downloads-Fortschritt, Stumm/Schlaf, Tastenkürzel, Speichermessung).
 
-### Qualitätssicherung
-- [ ] Jede neue Policy-Funktion mit Rust-Unit-Tests, IPC-Tests und plattformspezifischen Live-Tests absichern.
-- [ ] CI auf Ubuntu, Windows und macOS grün halten.
-- [ ] Nicht unterstützte Plattformfunktionen in der UI als nicht verfügbar kennzeichnen; niemals eine nicht durchgesetzte Einstellung als aktiv/sicher darstellen.
+### Noch nicht geprüft
+- Tastenkürzel, hörbares Stummschalten, Dateidialog, Dateimanager, Twitch/Discord/WhatsApp und YouTube mit echter Anmeldung, Aussehen unter Windows, Fensterknöpfe (Minimieren/Maximieren/Ziehen) auf einem echten Desktop, Resize, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware, Windows-Test durch Rico.
 
-**Wichtig:** Tauri `on_permission_request` lehnt aktuell jede Anfrage ab. Das ist nur ein sicherer Zwischenstand und muss durch die konfigurierbare Policy-Verwaltung ersetzt werden. Bereits gespeicherte Berechtigungsentscheidungen können laut Tauri außerhalb dieses Handlers liegen und müssen separat getestet werden.
+### Offene Git-Punkte (Rico entscheidet)
+- **PR #1** (`feature/andromeda-gaming-browser-foundation`, 114 Commits): die alte Grundlage von vor der Reparatur; nicht Teil dieser Arbeit, überschneidet sich stark mit `main`.
+- **`work/andromeda-tab-sleep-ui`** (100 Commits, 20.–23.12., nicht in `main`): parallele Umsetzung von Datenschutz-Durchsetzung, Windows-Filter und Berechtigungen. Lässt sich **nicht sauber mergen** (Konflikte in 12 Dateien, u. a. `native/desktop/src/lib.rs`, `webkit-filter/src/windows.rs` als Add/Add). `main` hat dieselben Funktionen unter echtem Windows in der CI bestätigt. Vermutlich nur als Fundgrube: einzig eigenständig wirkt der WebView2-Adapter zum Zurücksetzen gespeicherter Berechtigungen. Nicht ungeprüft mergen.
+- Alte, bereits in `main` enthaltene Branches (`claude/*`, `work/andromeda-ci-hardening`) können auf GitHub gelöscht werden (aus der Sandbox nicht möglich: Löschen wird vom Proxy blockiert).
 
 **YouTube-Hinweis:** Werbe- und Videoinfrastruktur kann sich überschneiden. Das Blockieren gemeinsamer Google-/YouTube-Hosts kann die Wiedergabe beschädigen. Nur gezielte Regeln verwenden und laufend regressionsprüfen.
 
@@ -132,7 +114,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - Regel: Auf dem Haupt-Thread (Webview-Rückrufe) nie `pages` oder `serial` sperren – beide werden über blockierende Webview-Aufrufe gehalten. Der Download-Schutz hat deshalb eine eigene Sperre.
 - `transfers::cancel` ruft den Abbruch erst nach Freigabe der `thread_local`-Liste auf (WebView2 kann sofort zurückrufen).
 
-## Schritt 45 – Fehlerkorrekturen vor dem Windows-Test (26.12.2026)
+## Schritt 45b – weitere Fehlerkorrekturen vor dem Windows-Test (26.12.2026)
 
 - Regel: Auf dem Haupt-Thread (Webview-Rückrufe) nie `pages` oder `serial` sperren – beide werden über blockierende Webview-Aufrufe gehalten. Der Download-Schutz hat deshalb eine eigene Sperre.
 - `transfers::cancel` ruft den Abbruch erst nach Freigabe der `thread_local`-Liste auf (WebView2 kann sofort zurückrufen).
@@ -235,8 +217,8 @@ Stand zuletzt: alles grün. GUI-Test unter Linux: Xvfb :99 + dbus-run-session + 
 
 ## Verifiziert (Tauri, Linux)
 UI + IPC, native Tab-Webview positioniert, ACL blockt Seiten-IPC, Tracking-Parameter vor Request entfernt, Zurück, `_blank`-Popup → neuer Tab, Shields-Panel schrumpft Webview um 316 px, Tracker-Unterressourcen werden blockiert und Seiten-Schalter wirkt, Geolocation verweigert; **Berechtigungsanfragen (Linux) werden aktiv abgelehnt** (`deny_permission_requests` in `native/desktop/src/lib.rs`, Handler im Test feuert nachweislich; Dep `webkit2gtk =3.1.0` nur unter Linux).
-## Noch NICHT verifiziert
-Fensterknöpfe/Ziehen, Tab-Wechsel/Schließen (Hide/Show), Session-Wiederherstellung im App-Datenordner, Resize, `set_page_bounds`-Validierung, HTTP→HTTPS-Abbruchpfad, echte Kamera/Mikro-Hardware (Sandbox hat keine).
+## Noch nicht verifiziert
+Siehe Abschnitt „Noch nicht geprüft“ ganz oben (dort gepflegt). Am 17.12. live bestätigt (Linux/Xvfb): Tab-Wechsel/Schließen, neuer Tab, Sitzungswiederherstellung, Lesezeichen-Ordner, HTML-Export/-Import.
 
 ## Shields nativ (Schritt 2, Linux erledigt)
 - `network-engine::ContentBlocker::webkit_rules(host)` erzeugt WebKit-Content-Blocker-JSON (eine Regel je Host; **keine Alternation `|` im Regex** – WebKit lehnt sie ab; Top-Level-Dokumente nie blockiert; Strikt = Drittanbieter script/document). `None` bei Aus/Seite deaktiviert. Tests in `network-engine`.
