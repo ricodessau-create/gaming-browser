@@ -641,7 +641,31 @@ impl Host {
             }
 
             // Die Datei schreibt die Desktop-App (kennt den Download-Ordner).
-            Command::ExportBookmarks => {}
+            Command::ExportBookmarks | Command::ExportSync { .. } => {}
+
+            Command::ImportSync { data, passphrase } => {
+                if data.len() > library::MAX_IMPORT_BYTES * 2 {
+                    return Err("Datei ist zu groß".into());
+                }
+                let plain = secure_store::unarmor(&data)
+                    .and_then(|bytes| secure_store::open_with_passphrase(&passphrase, &bytes))
+                    .map_err(|error| match error {
+                        secure_store::StoreError::WeakPassphrase => error.to_string(),
+                        _ => "Passphrase falsch oder Datei beschädigt".to_string(),
+                    })?;
+                let html = String::from_utf8(plain).map_err(|_| "Datei ist beschädigt")?;
+                let report = self
+                    .library
+                    .import_html(&html, now_secs())
+                    .map_err(|error| error.to_string())?;
+                if report.added > 0 {
+                    self.library_changed();
+                }
+                return Ok(Response::Imported {
+                    added: u32::try_from(report.added).unwrap_or(u32::MAX),
+                    skipped: u32::try_from(report.skipped).unwrap_or(u32::MAX),
+                });
+            }
 
             Command::RevealDownload { id } => {
                 // Das Anzeigen selbst übernimmt die Desktop-App (kennt den Download-Ordner).
@@ -1867,6 +1891,36 @@ mod tests {
         ));
         host.finish_download(&id, false, None);
         assert!(host.finished_download_name(&id).is_none(), "fehlgeschlagen");
+    }
+
+    #[test]
+    fn sync_file_needs_the_right_passphrase_and_adds_only_bookmarks() {
+        let html =
+            "<DL><DT><A HREF=\"https://sync.test/\">S</A><DT><A HREF=\"javascript:1\">x</A></DL>";
+        let sealed = secure_store::seal_with_passphrase("passphrase-1", html.as_bytes()).unwrap();
+        let data = secure_store::armor(&sealed);
+        let mut host = host();
+        for (data, phrase) in [
+            (data.clone(), "falsche-phrase"),
+            (data.clone(), "kurz"),
+            ("kein-base64!".to_string(), "passphrase-1"),
+            (secure_store::armor(html.as_bytes()), "passphrase-1"),
+        ] {
+            assert!(matches!(
+                host.handle(Command::ImportSync {
+                    data,
+                    passphrase: phrase.into()
+                }),
+                Response::Error { .. }
+            ));
+        }
+        let Response::Imported { added, skipped } = host.handle(Command::ImportSync {
+            data,
+            passphrase: "passphrase-1".into(),
+        }) else {
+            panic!("Importbericht erwartet");
+        };
+        assert_eq!((added, skipped), (1, 1));
     }
 
     #[test]

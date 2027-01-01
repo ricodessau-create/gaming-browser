@@ -28,6 +28,8 @@ pub enum StoreError {
     BadKey,
     #[error("Schlüsselbund nicht verfügbar")]
     Keyring,
+    #[error("Die Passphrase ist zu kurz (mindestens 8 Zeichen)")]
+    WeakPassphrase,
 }
 
 /// 256-Bit-Schlüssel. Wird beim Löschen überschrieben und nie ausgegeben.
@@ -175,6 +177,63 @@ pub fn default_key(dir: &Path) -> Result<Key, StoreError> {
         }
     }
     FileKeyProvider::new(file).key()
+}
+
+const PASS_MAGIC: &[u8] = b"ANDP1";
+const SALT_LEN: usize = 16;
+/// Mindestlänge der Passphrase für Sync-Dateien (zeichenweise gezählt).
+pub const MIN_PASSPHRASE_CHARS: usize = 8;
+
+fn passphrase_key(passphrase: &str, salt: &[u8]) -> Result<Key, StoreError> {
+    if passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
+        return Err(StoreError::WeakPassphrase);
+    }
+    let mut bytes = [0u8; KEY_LEN];
+    argon2::Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), salt, &mut bytes)
+        .map_err(|_| StoreError::BadKey)?;
+    Ok(Key::from_bytes(bytes))
+}
+
+/// Verschlüsselt für den Austausch zwischen Geräten: `ANDP1` + Salz + Nonce + Chiffretext.
+/// Der Schlüssel wird mit Argon2id aus der Passphrase abgeleitet und nie gespeichert.
+pub fn seal_with_passphrase(passphrase: &str, plaintext: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let mut salt = [0u8; SALT_LEN];
+    getrandom::fill(&mut salt).map_err(|_| StoreError::Random)?;
+    let key = passphrase_key(passphrase, &salt)?;
+    let inner = seal(&key, plaintext)?;
+    let mut out = Vec::with_capacity(PASS_MAGIC.len() + SALT_LEN + inner.len());
+    out.extend_from_slice(PASS_MAGIC);
+    out.extend_from_slice(&salt);
+    out.extend_from_slice(&inner);
+    Ok(out)
+}
+
+/// Gegenstück zu [`seal_with_passphrase`]; Daten ohne Kennung werden nie durchgereicht.
+pub fn open_with_passphrase(passphrase: &str, data: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let rest = data.strip_prefix(PASS_MAGIC).ok_or(StoreError::Decrypt)?;
+    if rest.len() < SALT_LEN + MAGIC.len() {
+        return Err(StoreError::Decrypt);
+    }
+    let (salt, inner) = rest.split_at(SALT_LEN);
+    if !inner.starts_with(MAGIC) {
+        return Err(StoreError::Decrypt);
+    }
+    let key = passphrase_key(passphrase, salt)?;
+    open(&key, inner)
+}
+
+/// Bytes als Text (Base64) für Dateien, die eine Weboberfläche als Text lesen kann.
+pub fn armor(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+pub fn unarmor(text: &str) -> Result<Vec<u8>, StoreError> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(text.trim())
+        .map_err(|_| StoreError::Decrypt)
 }
 
 pub fn seal(key: &Key, plaintext: &[u8]) -> Result<Vec<u8>, StoreError> {
@@ -350,5 +409,27 @@ mod tests {
         fs::write(dir.join("store.key"), b"kurz").unwrap();
         assert!(matches!(provider.key(), Err(StoreError::BadKey)));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn passphrase_roundtrip_and_failures() {
+        let sealed = seal_with_passphrase("correct horse", b"geheim").unwrap();
+        assert!(sealed.starts_with(PASS_MAGIC));
+        assert!(!sealed.windows(6).any(|w| w == b"geheim"));
+        assert_eq!(
+            open_with_passphrase("correct horse", &sealed).unwrap(),
+            b"geheim"
+        );
+        assert!(open_with_passphrase("wrong phrase!", &sealed).is_err());
+        assert!(open_with_passphrase("correct horse", b"klartext").is_err());
+        let mut broken = sealed.clone();
+        *broken.last_mut().unwrap() ^= 1;
+        assert!(open_with_passphrase("correct horse", &broken).is_err());
+        assert_eq!(unarmor(&armor(&sealed)).unwrap(), sealed);
+        assert!(unarmor("kein base64 !!").is_err());
+        assert!(matches!(
+            seal_with_passphrase("kurz", b"x"),
+            Err(StoreError::WeakPassphrase)
+        ));
     }
 }

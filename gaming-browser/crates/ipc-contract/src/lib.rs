@@ -87,6 +87,15 @@ pub enum Command {
     },
     /// Schreibt alle Lesezeichen als HTML-Datei in den Download-Ordner.
     ExportBookmarks,
+    /// Schreibt die Lesezeichen verschlüsselt (Passphrase) als Sync-Datei in den Download-Ordner.
+    ExportSync {
+        passphrase: String,
+    },
+    /// Liest eine Sync-Datei (Text) und fügt neue Lesezeichen hinzu; vorhandene bleiben.
+    ImportSync {
+        data: String,
+        passphrase: String,
+    },
     RemoveBookmark {
         id: String,
     },
