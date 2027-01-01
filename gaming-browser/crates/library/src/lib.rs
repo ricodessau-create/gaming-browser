@@ -15,6 +15,9 @@ use uuid::Uuid;
 pub const MAX_HISTORY: usize = 5_000;
 pub const MAX_BOOKMARKS: usize = 2_000;
 pub const MAX_FOLDER_CHARS: usize = 60;
+/// Verschachtelte Ordner werden als Pfad „A / B“ gespeichert (höchstens so viele Ebenen).
+pub const MAX_FOLDER_DEPTH: usize = 4;
+const FOLDER_SEP: &str = " / ";
 /// Größte akzeptierte Importdatei (Text).
 pub const MAX_IMPORT_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_TITLE_CHARS: usize = 200;
@@ -124,6 +127,16 @@ fn clean_folder(name: &str) -> Option<String> {
         .collect();
     let cleaned = cleaned.trim().to_string();
     (!cleaned.is_empty()).then_some(cleaned)
+}
+
+/// Eingabe „A/B/C“ (auch „A / B“) wird zum Ordnerpfad; leere Teile entfallen, Tiefe begrenzt.
+fn clean_folder_path(input: &str) -> Option<String> {
+    let parts: Vec<String> = input
+        .split('/')
+        .filter_map(clean_folder)
+        .take(MAX_FOLDER_DEPTH)
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(FOLDER_SEP))
 }
 
 fn escape_html(text: &str) -> String {
@@ -247,12 +260,24 @@ impl Library {
                     let text_end = lower[position..]
                         .find("</h3")
                         .map_or(html.len(), |e| position + e);
-                    pending_folder = clean_folder(&decode_entities(&html[position..text_end]));
+                    // „/“ im Namen würde den Pfad verfälschen.
+                    pending_folder =
+                        clean_folder(&decode_entities(&html[position..text_end]).replace('/', "-"));
                     position = text_end;
                 }
                 "dl" if !inner_lower.starts_with('/') => {
                     let current = folders.last().cloned().flatten();
-                    folders.push(pending_folder.take().or(current));
+                    let next = match (current, pending_folder.take()) {
+                        (Some(parent), Some(child)) => {
+                            if parent.split(FOLDER_SEP).count() < MAX_FOLDER_DEPTH {
+                                Some(format!("{parent}{FOLDER_SEP}{child}"))
+                            } else {
+                                Some(parent)
+                            }
+                        }
+                        (parent, child) => child.or(parent),
+                    };
+                    folders.push(next);
                 }
                 "dl" => {
                     if folders.len() > 1 {
@@ -459,48 +484,58 @@ impl Library {
             .iter_mut()
             .find(|bookmark| bookmark.id == id)
             .ok_or(LibraryError::NotFound)?;
-        bookmark.folder = folder.and_then(clean_folder);
+        bookmark.folder = folder.and_then(clean_folder_path);
         Ok(())
     }
 
     /// Lesezeichen im gängigen Netscape-HTML-Format (von allen Browsern importierbar).
     /// Alle Texte werden maskiert; es entstehen nur http(s)-Links.
     pub fn export_html(&self) -> String {
-        let mut folders: Vec<&str> = self
+        let mut out = String::from(
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n",
+        );
+        self.export_level(None, &mut out);
+        out.push_str("</DL><p>\n");
+        out
+    }
+
+    /// Schreibt die Unterordner und Lesezeichen einer Ebene (`parent` = Pfad des Elternordners).
+    fn export_level(&self, parent: Option<&str>, out: &mut String) {
+        let mut children: Vec<&str> = self
             .bookmarks
             .iter()
             .filter_map(|b| b.folder.as_deref())
+            .filter_map(|path| match parent {
+                None => path.split(FOLDER_SEP).next(),
+                Some(p) => path
+                    .strip_prefix(p)
+                    .and_then(|rest| rest.strip_prefix(FOLDER_SEP))
+                    .and_then(|rest| rest.split(FOLDER_SEP).next()),
+            })
             .collect();
-        folders.sort_unstable();
-        folders.dedup();
-
-        let link = |b: &Bookmark| {
-            format!(
+        children.sort_unstable();
+        children.dedup();
+        for child in children {
+            let path = match parent {
+                None => child.to_string(),
+                Some(p) => format!("{p}{FOLDER_SEP}{child}"),
+            };
+            out.push_str(&format!("<DT><H3>{}</H3>\n<DL><p>\n", escape_html(child)));
+            self.export_level(Some(&path), out);
+            out.push_str("</DL><p>\n");
+        }
+        for b in self
+            .bookmarks
+            .iter()
+            .filter(|b| b.folder.as_deref() == parent)
+        {
+            out.push_str(&format!(
                 "<DT><A HREF=\"{}\" ADD_DATE=\"{}\">{}</A>\n",
                 escape_html(&b.url),
                 b.created_at,
                 escape_html(&b.title)
-            )
-        };
-        let mut out = String::from(
-            "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n",
-        );
-        for folder in folders {
-            out.push_str(&format!("<DT><H3>{}</H3>\n<DL><p>\n", escape_html(folder)));
-            for b in self
-                .bookmarks
-                .iter()
-                .filter(|b| b.folder.as_deref() == Some(folder))
-            {
-                out.push_str(&link(b));
-            }
-            out.push_str("</DL><p>\n");
+            ));
         }
-        for b in self.bookmarks.iter().filter(|b| b.folder.is_none()) {
-            out.push_str(&link(b));
-        }
-        out.push_str("</DL><p>\n");
-        out
     }
 
     pub fn remove_bookmark(&mut self, id: &str) -> Result<(), LibraryError> {
@@ -785,8 +820,52 @@ mod tests {
         assert!(html.contains("&lt;b&gt;A&lt;/b&gt; &quot;q&quot;"));
         assert!(!html.contains("<b>"));
 
+        library.set_bookmark_folder(&id, Some("A/ B //C")).unwrap();
+        assert_eq!(library.bookmarks()[1].folder.as_deref(), Some("A / B / C"));
         library.set_bookmark_folder(&id, Some("   ")).unwrap();
         assert_eq!(library.bookmarks()[1].folder, None);
+    }
+
+    #[test]
+    fn nested_folders_survive_export_and_import() {
+        let html = "<DL><p><DT><H3>Arbeit</H3><DL><p>\
+            <DT><A HREF=\"https://a.test/\">A</A>\
+            <DT><H3>Projekte</H3><DL><p><DT><A HREF=\"https://b.test/\">B</A></DL><p>\
+            </DL><p><DT><A HREF=\"https://c.test/\">C</A></DL><p>";
+        let mut first = Library::default();
+        let report = first.import_html(html, 1).unwrap();
+        assert_eq!(report.added, 3);
+        let folder_of = |lib: &Library, url: &str| {
+            lib.bookmarks()
+                .iter()
+                .find(|b| b.url == url)
+                .and_then(|b| b.folder.clone())
+        };
+        assert_eq!(
+            folder_of(&first, "https://a.test/").as_deref(),
+            Some("Arbeit")
+        );
+        assert_eq!(
+            folder_of(&first, "https://b.test/").as_deref(),
+            Some("Arbeit / Projekte")
+        );
+        assert_eq!(folder_of(&first, "https://c.test/"), None);
+
+        let exported = first.export_html();
+        let mut second = Library::default();
+        second.import_html(&exported, 2).unwrap();
+        for url in ["https://a.test/", "https://b.test/", "https://c.test/"] {
+            assert_eq!(folder_of(&first, url), folder_of(&second, url));
+        }
+        // Tiefer als erlaubt wird auf die letzte erlaubte Ebene gekürzt.
+        let deep = "<DL><DT><H3>1</H3><DL><DT><H3>2</H3><DL><DT><H3>3</H3><DL><DT><H3>4</H3><DL>\
+            <DT><H3>5</H3><DL><DT><A HREF=\"https://d.test/\">D</A></DL></DL></DL></DL></DL></DL>";
+        let mut third = Library::default();
+        third.import_html(deep, 3).unwrap();
+        assert_eq!(
+            folder_of(&third, "https://d.test/").as_deref(),
+            Some("1 / 2 / 3 / 4")
+        );
     }
 
     #[test]
@@ -841,7 +920,10 @@ mod tests {
         let a = by("https://a.test/?x=1&y=2");
         assert_eq!(a.title, "Titel <1> fett");
         assert_eq!(a.folder.as_deref(), Some("Spiele & Mehr"));
-        assert_eq!(by("https://innen.test/").folder.as_deref(), Some("Innen"));
+        assert_eq!(
+            by("https://innen.test/").folder.as_deref(),
+            Some("Spiele & Mehr / Innen")
+        );
         assert_eq!(by("https://lose.test/").folder, None);
         assert!(
             library

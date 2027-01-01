@@ -726,8 +726,8 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
                   className="library-search"
                   list="bookmark-folders"
                   autoFocus
-                  maxLength={60}
-                  placeholder="Ordnername (leer = ohne Ordner)"
+                  maxLength={200}
+                  placeholder="Ordner, z. B. Arbeit/Projekte (leer = ohne Ordner)"
                   value={folderDraft}
                   onChange={(event) => setFolderDraft(event.target.value)}
                   onKeyDown={(event) => event.key === "Escape" && setEditingId(null)}

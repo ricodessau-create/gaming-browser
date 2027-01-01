@@ -19,7 +19,6 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] Gespeicherte Berechtigungsentscheidungen außerhalb des Tauri-Handlers separat testen (Windows: WebView2-Speicher zurücksetzen).
 
 ### Funktionen
-- [ ] Verschachtelte Lesezeichen-Ordner (Import flacht auf den innersten Namen ab).
 - [ ] Sync als verschlüsselte Export-/Importdatei, Erweiterungen, Lizenzprüfung.
 - [ ] Auto-Updater (braucht einen Signierschlüssel – Rico entscheidet) und Download über die Homepage; Installer sind unsigniert.
 - [ ] macOS-Lücken (Downloads-Fortschritt, Stumm/Schlaf, Tastenkürzel, Speichermessung).
@@ -41,6 +40,11 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 
 ## Schritt 57 – Fail-closed „Strikt“ live bestätigt (1.1.2027)
 Echte App im Testmodus (Xvfb, `XDG_DATA_HOME` auf Temp-Ordner, `shield-filters` als **Datei** statt Ordner, Stufe Strikt, Seite von lokalem Server): Der Server bekam **keine einzige Anfrage**, der Tab blieb leer („Neuer Tab“). Kontrolllauf mit intaktem Filter lud die Seite normal. Log bei Fehler jetzt „Seite bleibt leer“ statt fälschlich „ungefiltert“. Unter Standard lädt die Seite bei Filterfehler weiter (bewusst, Log „ungefiltert“). Nicht geprüft: die Fehlermeldung, die der Nutzer in der Oberfläche sieht.
+
+## Schritt 58 – Verschachtelte Lesezeichen-Ordner (1.1.2027)
+- `crates/library/src/lib.rs`: Ordner bleiben ein String, verschachtelt als Pfad `A / B` (`FOLDER_SEP`, höchstens `MAX_FOLDER_DEPTH` = 4 Ebenen). `import_html` hängt Unterordner an den Eltern-Pfad (tiefere Ebenen landen im letzten erlaubten Ordner; „/“ im Namen wird zu „-“). `export_html` schreibt daraus wieder echte verschachtelte `<DL>`-Ebenen (`export_level`). `set_bookmark_folder` nimmt Eingaben wie `Arbeit/Projekte` (`clean_folder_path`).
+- UI: Eingabefeld erlaubt 200 Zeichen, Platzhalter erklärt die Schreibweise; Gruppen zeigen den vollen Pfad als Überschrift (kein Baum, keine eingeklappten Ebenen).
+- Tests: `nested_folders_survive_export_and_import`, angepasste Import-/Ordner-Tests. Nicht live in der Oberfläche geprüft.
 
 ## Schritt 34 – Datenschutz-Schalter wirken (26.12.2026)
 
