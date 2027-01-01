@@ -1414,3 +1414,14 @@ input:focus-visible {
   color: inherit;
   cursor: pointer;
 }
+
+.sync-box {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.sync-actions {
+  display: flex;
+  gap: 8px;
+}

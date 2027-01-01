@@ -616,6 +616,38 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       )
       .catch(() => setExportMessage("Import fehlgeschlagen."));
   };
+  const [syncPhrase, setSyncPhrase] = useState("");
+  const syncExport = () => {
+    setExportMessage(null);
+    void sendCommand({ type: "exportSync", payload: { passphrase: syncPhrase } })
+      .then((response) =>
+        setExportMessage(
+          response.type === "error" ? response.payload.message : "Als andromeda-sync.andsync im Download-Ordner gespeichert."
+        )
+      )
+      .catch(() => setExportMessage("Export fehlgeschlagen."));
+  };
+  const syncImport = (file: File | undefined) => {
+    if (!file) return;
+    setExportMessage(null);
+    if (file.size > 10 * 1024 * 1024) {
+      setExportMessage("Datei ist zu groß.");
+      return;
+    }
+    void file
+      .text()
+      .then((data) => sendCommand({ type: "importSync", payload: { data, passphrase: syncPhrase } }))
+      .then((response) =>
+        setExportMessage(
+          response.type === "imported"
+            ? `${response.payload.added} hinzugefügt, ${response.payload.skipped} übersprungen.`
+            : response.type === "error"
+              ? response.payload.message
+              : "Import fehlgeschlagen."
+        )
+      )
+      .catch(() => setExportMessage("Import fehlgeschlagen."));
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [folderDraft, setFolderDraft] = useState("");
   const startFolderEdit = (id: string) => {
@@ -660,6 +692,38 @@ export function LibraryPanel({ kind, state, send }: PanelProps & { kind: "histor
       </div>
       {state.privateMode && isHistory && (
         <small>Privatmodus aktiv: neue Seiten werden nicht im Verlauf gespeichert.</small>
+      )}
+      {!isHistory && (
+        <details className="sync-box">
+          <summary>Sync-Datei (verschlüsselt)</summary>
+          <input
+            className="library-search"
+            type="password"
+            autoComplete="off"
+            placeholder="Passphrase (mind. 8 Zeichen)"
+            aria-label="Passphrase für die Sync-Datei"
+            value={syncPhrase}
+            onChange={(event) => setSyncPhrase(event.target.value)}
+          />
+          <div className="sync-actions">
+            <button type="button" className="panel-button" onClick={syncExport}>
+              Speichern
+            </button>
+            <label className="panel-button">
+              Laden
+              <input
+                type="file"
+                accept=".andsync,text/plain"
+                hidden
+                onChange={(event) => {
+                  syncImport(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          <small>Enthält nur Lesezeichen. Ohne die Passphrase ist die Datei unlesbar – sie wird nirgends gespeichert.</small>
+        </details>
       )}
       {exportMessage && <small role="status">{exportMessage}</small>}
       {hasAny && (

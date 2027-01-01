@@ -19,7 +19,7 @@ Bei laufenden Projekten am Ende jeder Antwort die Bereiche **Erledigt** und **No
 - [ ] Gespeicherte Berechtigungsentscheidungen außerhalb des Tauri-Handlers separat testen (Windows: WebView2-Speicher zurücksetzen).
 
 ### Funktionen
-- [ ] Sync als verschlüsselte Export-/Importdatei, Erweiterungen, Lizenzprüfung.
+- [ ] Erweiterungen, Lizenzprüfung. Sync: Schritt 59 deckt nur Lesezeichen ab; Verlauf/Einstellungen/Passwörter bewusst nicht; kein Abgleich zwischen Geräten im Hintergrund.
 - [ ] Auto-Updater (braucht einen Signierschlüssel – Rico entscheidet) und Download über die Homepage; Installer sind unsigniert.
 - [ ] macOS-Lücken (Downloads-Fortschritt, Stumm/Schlaf, Tastenkürzel, Speichermessung).
 
@@ -45,6 +45,12 @@ Echte App im Testmodus (Xvfb, `XDG_DATA_HOME` auf Temp-Ordner, `shield-filters` 
 - `crates/library/src/lib.rs`: Ordner bleiben ein String, verschachtelt als Pfad `A / B` (`FOLDER_SEP`, höchstens `MAX_FOLDER_DEPTH` = 4 Ebenen). `import_html` hängt Unterordner an den Eltern-Pfad (tiefere Ebenen landen im letzten erlaubten Ordner; „/“ im Namen wird zu „-“). `export_html` schreibt daraus wieder echte verschachtelte `<DL>`-Ebenen (`export_level`). `set_bookmark_folder` nimmt Eingaben wie `Arbeit/Projekte` (`clean_folder_path`).
 - UI: Eingabefeld erlaubt 200 Zeichen, Platzhalter erklärt die Schreibweise; Gruppen zeigen den vollen Pfad als Überschrift (kein Baum, keine eingeklappten Ebenen).
 - Tests: `nested_folders_survive_export_and_import`, angepasste Import-/Ordner-Tests. Nicht live in der Oberfläche geprüft.
+
+## Schritt 59 – Verschlüsselte Sync-Datei (1.1.2027)
+- `crates/secure-store`: `seal_with_passphrase` / `open_with_passphrase` (Format `ANDP1` + 16 Byte Salz + `ANDV1`-Block; Schlüssel per Argon2id aus der Passphrase, Mindestlänge 8 Zeichen, nie gespeichert), `armor`/`unarmor` (Base64-Text). Öffnen ohne Kennung schlägt immer fehl (kein Klartext-Durchreichen).
+- Befehle `exportSync{passphrase}` (Desktop schreibt `andromeda-sync.andsync` in den Download-Ordner, Modus 0600, zeigt sie im Dateimanager) und `importSync{data,passphrase}` (Host entschlüsselt, nutzt denselben sicheren HTML-Import wie `importBookmarks`; vorhandene Lesezeichen bleiben, nichts wird überschrieben). Inhalt: nur Lesezeichen inkl. Ordnerpfade.
+- UI: Bereich „Sync-Datei (verschlüsselt)“ im Lesezeichen-Panel (Passphrase-Feld, Speichern, Laden).
+- Live in der echten App bestätigt (Testkanal): Export mit zu kurzer Phrase abgelehnt, Datei enthält keinen Klartext, Modus 0600, Reimport mit richtiger Phrase, falsche Phrase → Fehlermeldung. Nicht geprüft: Aussehen des Bereichs in der Oberfläche, Dateidialog, Windows/macOS.
 
 ## Schritt 34 – Datenschutz-Schalter wirken (26.12.2026)
 

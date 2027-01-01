@@ -309,6 +309,9 @@ fn apply_with(app: &AppHandle, command: Command, loaded: Option<(String, String)
     if matches!(command, Command::ExportBookmarks) {
         return export_bookmarks(app);
     }
+    if let Command::ExportSync { passphrase } = &command {
+        return export_sync(app, passphrase);
+    }
     if matches!(command, Command::ClearBrowsingData) {
         // Cookies, Cache und lokale Daten der Engine löschen (die Webviews teilen sich den Speicher).
         if let Some(webview) = app.get_webview(UI_LABEL) {
@@ -1861,6 +1864,38 @@ fn export_bookmarks(app: &AppHandle) -> Response {
     };
     let path = downloads::unique_path(&dir, "bookmarks.html");
     match std::fs::write(&path, html) {
+        Ok(()) => {
+            if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                reveal_in_file_manager(&dir, name);
+            }
+            lock(&state.host).handle(Command::GetState)
+        }
+        Err(error) => Response::Error {
+            message: format!("Export fehlgeschlagen: {error}"),
+        },
+    }
+}
+
+/// Sync-Datei: Lesezeichen als HTML, mit der Passphrase verschlüsselt (Verlauf, Passwörter und
+/// Einstellungen gehören bewusst nicht dazu). Die Passphrase wird nirgends gespeichert.
+fn export_sync(app: &AppHandle, passphrase: &str) -> Response {
+    let state = app.state::<AppState>();
+    let html = lock(&state.host).bookmarks_html();
+    let Some(dir) = download_directory(app) else {
+        return Response::Error {
+            message: "Kein Download-Ordner verfügbar".into(),
+        };
+    };
+    let sealed = match secure_store::seal_with_passphrase(passphrase, html.as_bytes()) {
+        Ok(bytes) => secure_store::armor(&bytes),
+        Err(error) => {
+            return Response::Error {
+                message: error.to_string(),
+            };
+        }
+    };
+    let path = downloads::unique_path(&dir, "andromeda-sync.andsync");
+    match secure_store::write_atomic_private(&path, sealed.as_bytes()) {
         Ok(()) => {
             if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
                 reveal_in_file_manager(&dir, name);

@@ -50,6 +50,8 @@ export type Command =
   | { type: "toggleBookmark"; payload: { tabId: string } }
   | { type: "setBookmarkFolder"; payload: { id: string; folder: string | null } }
   | { type: "exportBookmarks" }
+  | { type: "exportSync"; payload: { passphrase: string } }
+  | { type: "importSync"; payload: { data: string; passphrase: string } }
   | { type: "importBookmarks"; payload: { html: string } }
   | { type: "removeBookmark"; payload: { id: string } }
   | { type: "removeHistoryEntry"; payload: { id: string } }
